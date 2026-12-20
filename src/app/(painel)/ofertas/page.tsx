@@ -875,6 +875,19 @@ function mesclarRadar(fila: ItemFila[], candidatos: ItemFila[]): ItemFila[] {
   return resultado;
 }
 
+// O prazo é operacional, não garantia do Mercado Livre. Uma leitura do feed
+// não substitui a conferência do anúncio; a conferência não é persistida.
+type ModoRadar = "normal" | "evento";
+function prazoOferta(item: Pick<ItemFila, "titulo" | "cupom">, modo: ModoRadar): number {
+  if (modo === "evento") return 30_000;
+  if (/rel[aâ]mpago|flash\s*sale/i.test(item.titulo + " " + item.cupom)) return 60_000;
+  return item.cupom.trim() ? 120_000 : 600_000;
+}
+function conferenciaDentroDoPrazo(em: number, prazo: number, agora: number): boolean {
+  return Number.isFinite(em) && em > 0 && Number.isFinite(agora) &&
+    agora >= em && agora - em < prazo;
+}
+
 function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => void }) {
   const [fila, setFila] = useState<ItemFila[]>([]);
   const [pronta, setPronta] = useState(false);
@@ -886,6 +899,17 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [selecionado, setSelecionado] = useState("");
   const [conferido, setConferido] = useState(false);
   const [conferidoAssinatura, setConferidoAssinatura] = useState("");
+  const [conferidoEm, setConferidoEm] = useState(0);
+  const [entregaAssinatura, setEntregaAssinatura] = useState("");
+  const [modoRadar, setModoRadar] = useState<ModoRadar>("normal");
+  const [agora, setAgora] = useState(Date.now);
+  useEffect(() => {
+    if (!aberta) { setConferido(false); setConferidoEm(0); return; }
+    const tick = () => setAgora(Date.now());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [aberta]);
   const [mostrarPublicados, setMostrarPublicados] = useState(false);
   const [radarStatus, setRadarStatus] = useState("Aguardando leitura do Radar.");
   const [buscandoRadar, setBuscandoRadar] = useState(false);
@@ -945,6 +969,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         if (typeof feed.verificado_em !== "string") throw new Error("Data de verificação ausente.");
         const data = Date.parse(feed.verificado_em);
         const idade = Date.now() - data;
+        // Não confunda uma nova leitura do GitHub com nova verificação do anúncio.
         if (!Number.isFinite(data) || idade < -300000 || idade > 90 * 60000) {
           setRadarStatus("Última rodada antiga ou sem data válida. Nenhuma oferta importada." + consulta);
           return;
@@ -1068,6 +1093,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   function editar(patch: Partial<ItemFila>) {
     setFila(prev => prev.map(i => chaveProduto(i.url) === selecionado ? { ...i, ...patch } : i));
     setConferido(false);
+    setConferidoEm(0);
+    setEntregaAssinatura("");
     setConfirmadoLote(false);
   }
   const mensagem = item ? [
@@ -1080,19 +1107,27 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     "Publicidade / link de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração."
   ].filter((v, n) => v || n === 5).join("\n") : "";
   const assinaturaItem = item ? JSON.stringify([item.titulo, item.url, item.preco, item.cupom, item.link, item.radarVerificadoEm]) : "";
-  const conferenciaValida = conferido && conferidoAssinatura === assinaturaItem;
-  const podeCompartilhar = !!item && !item.publicado && conferenciaValida && !!item.titulo.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
+  const prazo = item ? prazoOferta(item, modoRadar) : 0;
+  const dadosConferidos = conferido && conferidoAssinatura === assinaturaItem;
+  const conferenciaValida = dadosConferidos && conferenciaDentroDoPrazo(conferidoEm, prazo, agora);
+  const segundosRestantes = conferenciaValida ? Math.ceil((conferidoEm + prazo - agora) / 1000) : 0;
+  const dadosValidos = !!item && !item.publicado && !!item.titulo.trim() && !!item.preco.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
+  const podeCompartilhar = dadosValidos && conferenciaValida;
+  const podeEntregarAgora = () => dadosValidos && dadosConferidos && conferenciaDentroDoPrazo(conferidoEm, prazo, Date.now());
+  const podeRegistrarPublicacao = dadosValidos && (entregaAssinatura === assinaturaItem || conferenciaValida);
+  const desatualizadas = fila.filter(i => !i.publicado && !conferenciaDentroDoPrazo(Date.parse(i.radarUltimaLeituraEm || i.radarVerificadoEm || ""), prazoOferta(i, modoRadar), agora)).length;
   async function copiar() {
-    if (!podeCompartilhar) return;
+    if (!podeEntregarAgora()) { setAviso("A conferência venceu. Verifique a oferta novamente."); return; }
     try {
       await navigator.clipboard.writeText(mensagem);
+      setEntregaAssinatura(assinaturaItem);
       setAviso("Mensagem copiada. Cole no seu canal do WhatsApp.");
     } catch { setAviso("Não foi possível copiar. Selecione o texto da prévia."); }
   }
   async function compartilhar() {
-    if (!podeCompartilhar) return;
+    if (!podeEntregarAgora()) { setAviso("A conferência venceu. Verifique a oferta novamente."); return; }
     if (typeof navigator.share !== "function") { await copiar(); return; }
-    try { await navigator.share({ text: mensagem }); setAviso("Confirme no WhatsApp. Marque como publicado só depois de conferir o canal."); }
+    try { await navigator.share({ text: mensagem }); setEntregaAssinatura(assinaturaItem); setAviso("Confirme no WhatsApp. Marque como publicado só depois de conferir o canal."); }
     catch (e) { if (!(e instanceof Error && e.name === "AbortError")) setAviso("Compartilhamento indisponível. Use Copiar mensagem."); }
   }
   const publicados = fila.filter(i => i.publicado).length;
@@ -1107,7 +1142,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <button type="button" disabled={buscandoRadar || !pronta} onClick={() => setRadarRefresh(n => n + 1)} className={btn}><RefreshCw className={`h-4 w-4 ${buscandoRadar ? "animate-spin" : ""}`} /> {buscandoRadar ? "Consultando" : "Atualizar"}</button>
           </div>
           <p role="status" className="text-xs text-tinta-3">{radarStatus}</p>
-          <p className="text-xs text-tinta-3">Novas ofertas entram automaticamente nesta fila enquanto ela estiver aberta. A publicação continua manual.</p>
+          <p className="text-xs text-tinta-3">Atualizar consulta o feed do GitHub, não confirma o estoque nem o preço ao vivo. A publicação continua manual.</p>
+          <label className="block text-xs font-semibold">Modo de validade<select className="campo mt-1" value={modoRadar} onChange={e => { setModoRadar(e.target.value as ModoRadar); setConferido(false); setConferidoEm(0); }}><option value="normal">Normal · 10 min / cupom 2 min / relâmpago 1 min</option><option value="evento">Evento especial · 30 segundos</option></select></label>
+          {desatualizadas > 0 && <p className="text-xs text-alerta">{desatualizadas} oferta(s) pendente(s) sem leitura recente do Radar. Verifique no anúncio antes de compartilhar.</p>}
           {fila.length >= 300 && <p className="text-xs text-alerta">Fila no limite de 300 produtos; remova itens antigos para receber novidades.</p>}
         </div>
         <details className="rounded-[12px] border border-linha p-3">
@@ -1143,7 +1180,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={mostrarPublicados} onChange={e => setMostrarPublicados(e.target.checked)} /> Ver publicadas</label>
         </div>
         <label className="block text-sm font-semibold">Escolha a oferta
-          <select className="campo mt-1" value={selecionado} onChange={e => { setSelecionado(e.target.value); setConferido(false); setAviso(""); }}>
+          <select className="campo mt-1" value={selecionado} onChange={e => { setSelecionado(e.target.value); setConferido(false); setConferidoEm(0); setEntregaAssinatura(""); setAviso(""); }}>
             <option value="">Selecione um produto</option>
             {fila.filter(i => mostrarPublicados || !i.publicado || chaveProduto(i.url) === selecionado).map(i => (
               <option key={chaveProduto(i.url)} value={chaveProduto(i.url)}>{i.publicado ? "✓ " : ""}{i.titulo}{i.preco ? " · " + i.preco : ""}</option>
@@ -1157,19 +1194,22 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
             {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: o Radar encontrou preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
-            <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (opcional)" /></label>
+            <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (confira no anúncio)" /></label>
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
             <label className="block text-sm">Seu link oficial<input className="campo mt-1" type="url" value={item.link} disabled={item.publicado} onChange={e => editar({ link: e.target.value })} placeholder="https://meli.la/..." /></label>
-            {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferenciaValida} onChange={e => { setConferido(e.target.checked); setConferidoAssinatura(e.target.checked ? assinaturaItem : ""); }} /> Conferi preço, cupom e disponibilidade (quando informados) e gerei este link na minha conta. </label>}
+            {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferenciaValida} onChange={e => { const n = Date.now(); setAgora(n); setConferido(e.target.checked); setConferidoEm(e.target.checked ? n : 0); setConferidoAssinatura(e.target.checked ? assinaturaItem : ""); }} /> Conferi preço, validade do cupom, disponibilidade e correspondência do link oficial na minha conta. </label>}
+            {!item.publicado && <p role="status" className={conferenciaValida ? "text-xs text-tinta-2" : "text-xs text-alerta"}>{conferenciaValida ? "Conferência válida por mais " + segundosRestantes + " s. Consulte novamente se houver alteração." : dadosConferidos ? "Conferência vencida. Confira novamente para liberar o envio." : "A oferta precisa de conferência atual antes do envio."}</p>}
             {linkOficialFila(item.link) && <pre className="whitespace-pre-wrap break-words rounded-[10px] border border-linha p-3 text-xs">{mensagem}</pre>}
             {!item.publicado && (
               <>
                 <button type="button" disabled={!podeCompartilhar} onClick={compartilhar} className={btn + " w-full bg-acao text-acao-texto"}><Share2 className="h-4 w-4" /> Compartilhar no WhatsApp</button>
                 <button type="button" disabled={!podeCompartilhar} onClick={copiar} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar mensagem</button>
                 <a href={CANAL_OFERTAS} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir canal Oferta Na Mão</a>
-                <button type="button" disabled={!podeCompartilhar} onClick={() => {
+                <button type="button" disabled={!podeRegistrarPublicacao} onClick={() => {
+                  if (!podeRegistrarPublicacao) return;
                   const proximo = fila.find(i => !i.publicado && chaveProduto(i.url) !== selecionado);
                   editar({ publicado: true, radarReaberta: false }); setSelecionado(proximo ? chaveProduto(proximo.url) : "");
+                  setEntregaAssinatura("");
                   setAviso("Marcada como publicada por você.");
                 }} className={btn + " w-full"}><Check className="h-4 w-4" /> Já publiquei — próxima oferta</button>
               </>
