@@ -317,3 +317,25 @@ export async function parsearTextoOferta(
     preview_mensagem: preview,
   };
 }
+
+
+/** Prepara uma mensagem com um link curto oficial informado pelo dono, sem acessar a rede. */
+export function prepararLinkOficialML(texto: string, marca: Marca): OfertaParseada & { preservado: true } {
+  const urls = extrairUrls(texto);
+  if (urls.length !== 1 || !/^https:\/\/meli\.la\/[A-Za-z0-9]+$/.test(urls[0])) {
+    throw new Error("Cole somente um link curto https://meli.la/... que você gerou na Central de Afiliados.");
+  }
+  const link = urls[0];
+  const titulo = extrairTitulo(texto);
+  if (titulo === "Oferta sem titulo") throw new Error("Informe o nome do produto junto ao seu link oficial.");
+  const { preco, precoAntigo, descontoPct } = extrairPrecos(texto);
+  const oferta = {
+    titulo, loja: "mercadolivre" as const, preco, preco_antigo: precoAntigo,
+    desconto_pct: descontoPct, cupom: extrairCupom(texto), url_original: link,
+    url_afiliado: link, imagem_url: "", convertido: false, preservado: true as const,
+    hash_dedup: extrairHashDedup(link, titulo),
+  };
+  const mensagem = formatarMensagemOferta(oferta, marca.template_mensagem);
+  if (!mensagem.includes(link)) throw new Error("Inclua a variável {{link}} no modelo da mensagem.");
+  return { ...oferta, preview_mensagem: mensagem + "\n\nLink de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração." };
+}

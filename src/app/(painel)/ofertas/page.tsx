@@ -47,6 +47,7 @@ interface PreviewParse {
   url_afiliado: string;
   imagem_url: string;
   convertido: boolean;
+  preservado?: boolean;
   preview_mensagem: string;
 }
 
@@ -74,6 +75,9 @@ export default function OfertasPage() {
   const [gavetaAberta, setGavetaAberta] = useState(false);
 
   const [textoCola, setTextoCola] = useState("");
+  const [preservarMl, setPreservarMl] = useState(true);
+  const [copiado, setCopiado] = useState(false);
+  const [erroPreview, setErroPreview] = useState("");
   const [preview, setPreview] = useState<PreviewParse | null>(null);
   const [duplicadaAviso, setDuplicadaAviso] = useState(false);
   const [carregandoParse, setCarregandoParse] = useState(false);
@@ -129,11 +133,14 @@ export default function OfertasPage() {
     if (!textoCola.trim()) return;
     setCarregandoParse(true);
     setFeedback(null);
+    setErroPreview("");
+    setCopiado(false);
+    setPreview(null);
     try {
       const res = await fetch("/api/parser", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: textoCola }),
+        body: JSON.stringify({ texto: textoCola, preservar_ml: preservarMl }),
       });
       const data = (await res.json()) as {
         parseada?: PreviewParse;
@@ -144,15 +151,17 @@ export default function OfertasPage() {
         setPreview(data.parseada);
         setDuplicadaAviso(Boolean(data.duplicada));
       } else if (data.erro) {
-        setFeedback(data.erro);
+        setErroPreview(data.erro);
       }
+    } catch {
+      setErroPreview("Falha ao preparar a mensagem. Tente novamente.");
     } finally {
       setCarregandoParse(false);
     }
   }
 
   async function salvarOferta(forcar = false) {
-    if (!textoCola.trim()) return;
+    if (preservarMl || !textoCola.trim()) return;
     setCarregandoParse(true);
     setFeedback(null);
     try {
@@ -592,18 +601,23 @@ export default function OfertasPage() {
         aoFechar={() => setGavetaAberta(false)}
         sobrelinha="PARSER INTELIGENTE"
         titulo="Colar oferta ou link"
-        subtitulo="Desencurta o link, puxa a foto automaticamente, aplica sua tag e salva o cupom no Radar."
+        subtitulo={preservarMl ? "Prepare uma mensagem sem alterar seu link oficial. A foto pode aparecer na prévia do próprio WhatsApp." : "Desencurta o link, puxa a foto automaticamente, aplica sua tag e salva o cupom no Radar."}
       >
         <div className="space-y-4">
+          <label className="flex items-start gap-2 rounded-[10px] border border-linha bg-superficie p-3 text-sm text-tinta">
+            <input type="checkbox" checked={preservarMl} disabled={carregandoParse} onChange={(e) => { setPreservarMl(e.target.checked); setPreview(null); setDuplicadaAviso(false); setErroPreview(""); setCopiado(false); }} />
+            <span>Já gerei meu link oficial no Mercado Livre — preservar endereço original</span>
+          </label>
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-tinta-3">
               Texto ou link da promocao
             </label>
             <textarea
               rows={5}
+              disabled={carregandoParse}
               value={textoCola}
-              onChange={(e) => setTextoCola(e.target.value)}
-              placeholder="Cole aqui qualquer mensagem de grupo ou link da Amazon, Mercado Livre, Shopee ou AliExpress..."
+              onChange={(e) => { setTextoCola(e.target.value); setPreview(null); setDuplicadaAviso(false); setCopiado(false); setErroPreview(""); }}
+              placeholder={preservarMl ? "Nome do produto, preço e cupom (se conferidos), e seu link https://meli.la/..." : "Cole aqui o texto ou link da oferta..."}
               className="campo resize-none"
             />
           </div>
@@ -616,9 +630,9 @@ export default function OfertasPage() {
               className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-linha-forte bg-superficie px-3 text-xs font-semibold text-tinta hover:border-fogo disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5 text-fogo" />
-              <span>Testar e puxar foto</span>
+              <span>{preservarMl ? "Preparar mensagem" : "Testar e puxar foto"}</span>
             </button>
-            <button
+            {!preservarMl && <button
               type="button"
               onClick={() => salvarOferta(false)}
               disabled={carregandoParse || !textoCola.trim()}
@@ -626,10 +640,11 @@ export default function OfertasPage() {
             >
               <Check className="h-3.5 w-3.5" />
               <span>Salvar oferta</span>
-            </button>
+            </button>}
           </div>
 
-          {duplicadaAviso && (
+          {erroPreview && <p role="alert" className="text-sm text-erro">{erroPreview}</p>}
+          {!preservarMl && duplicadaAviso && (
             <button
               type="button"
               onClick={() => salvarOferta(true)}
@@ -655,10 +670,11 @@ export default function OfertasPage() {
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <span className="selo selo-info">{LOJAS[preview.loja] || preview.loja}</span>
                 <span className={`selo ${preview.convertido ? "selo-ok" : "selo-alerta"}`}>
-                  {preview.convertido ? "Tag aplicada" : "Sem tag nesta loja"}
+                  {preview.preservado ? "Link original preservado; titularidade não verificada" : preview.convertido ? "Tag aplicada" : "Sem tag nesta loja"}
                 </span>
                 {preview.imagem_url && <span className="selo selo-ok">Foto capturada</span>}
               </div>
+              {preview.preservado && <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(preview.preview_mensagem); setCopiado(true); } catch { setErroPreview("Não foi possível copiar. Selecione o texto da prévia manualmente."); } }} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-acao px-4 text-xs font-semibold text-acao-texto"><Copy className="h-4 w-4" />{copiado ? "Mensagem copiada" : "Copiar mensagem para o WhatsApp"}</button>}
             </div>
           )}
         </div>
