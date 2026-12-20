@@ -1,0 +1,27 @@
+name: Validar fluxo original
+on:
+  push:
+    branches: [teste-fluxo-original]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias do painel sem scripts de instalacao
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validar tipos do painel
+        run: npm run typecheck
+      - name: Instalar dependencias do WhatsApp sem scripts de instalacao
+        working-directory: servicos/whatsapp
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validar tipos da consulta de canal
+        working-directory: servicos/whatsapp
+        run: npm run typecheck
