@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
 import { GeradorCardModal } from "@/components/gerador-card";
 import { cupomBloqueado, cupomRegistrado, type CupomRadar } from "@/lib/radar-cupom";
+import { lerImportacaoPainel } from "@/lib/importacao-painel";
+import { extrairPrecos } from "@/lib/preco";
 import {
   AlertTriangle,
   Check,
@@ -741,6 +743,11 @@ type ItemFila = {
   radarCupom?: string;
   radarReaberta?: boolean;
   radarOrigem?: "feed" | "catalogo";
+  painelImportadoEm?: string;
+  painelGanhoPct?: number;
+  painelTipoGanho?: "extra" | "normal";
+  painelPreco?: string;
+  painelCupom?: string;
 };
 
 const URL_RADAR = "https://raw.githubusercontent.com/jefferson1S/oferta-na-mao/radar-feed/radar/ofertas.json";
@@ -897,6 +904,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [fila, setFila] = useState<ItemFila[]>([]);
   const [pronta, setPronta] = useState(false);
   const [lote, setLote] = useState("");
+  const [textoPainel, setTextoPainel] = useState("");
+  const [linksPainelConfirmados, setLinksPainelConfirmados] = useState(false);
   const [linksLote, setLinksLote] = useState("");
   const [confirmadoLote, setConfirmadoLote] = useState(false);
   const [confirmarImportados, setConfirmarImportados] = useState(false);
@@ -930,8 +939,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
       if (raw) {
         const dados: unknown = JSON.parse(raw);
         if (Array.isArray(dados)) setFila(dados.filter((i): i is ItemFila =>
-          !!i && typeof i.titulo === "string" && typeof i.url === "string" && urlProdutoML(i.url) &&
+          !!i && typeof i.titulo === "string" && typeof i.url === "string" &&
           typeof i.preco === "string" && typeof i.cupom === "string" && typeof i.link === "string" &&
+          (urlProdutoML(i.url) || (linkOficialFila(i.url) && i.url === i.link && typeof i.painelImportadoEm === "string")) &&
           typeof i.publicado === "boolean"));
       }
     } catch { setAviso("Não foi possível ler a fila salva neste navegador."); }
@@ -1087,6 +1097,54 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     return () => { ativo = false; ctl.abort(); window.clearInterval(timer); };
   }, [aberta, pronta, radarRefresh]);
 
+  function importarPainel() {
+    if (!linksPainelConfirmados) return;
+    try {
+      const entradas = lerImportacaoPainel(textoPainel, extrairPrecos);
+      const atualizada = [...fila];
+      const importado = new Date().toISOString();
+      let adicionadas = 0, atualizadas = 0, repetidas = 0;
+      let primeira = "";
+      for (const x of entradas) {
+        const chave = chaveProduto(x.url);
+        const porUrl = atualizada.findIndex(i => chaveProduto(i.url) === chave);
+        const porLink = atualizada.findIndex(i => i.link.trim() === x.link);
+        if (porUrl >= 0 && porLink >= 0 && porUrl !== porLink)
+          throw new Error("O mesmo link e o mesmo produto aparecem em registros diferentes. Revise a correspondência na fila antes de importar.");
+        const pos = porUrl >= 0 ? porUrl : porLink;
+        const dados = { painelImportadoEm: importado, painelPreco: x.preco, painelCupom: x.cupom,
+          painelGanhoPct: x.painelGanhoPct, painelTipoGanho: x.painelTipoGanho };
+        if (pos >= 0) {
+          const anterior = atualizada[pos];
+          if (porLink >= 0 && urlProdutoML(anterior.url) && urlProdutoML(x.url) && chaveProduto(anterior.url) !== chave)
+            throw new Error("O link oficial já pertence a outro anúncio na fila.");
+          if (anterior.publicado) { repetidas++; continue; }
+          // Ao conhecer a URL direta de uma oferta curta, adota a identidade do anúncio.
+          // Se a oferta já tinha link oficial, não o substitui silenciosamente.
+          const url = urlProdutoML(anterior.url) ? anterior.url : x.url;
+          atualizada[pos] = { ...anterior, ...dados, url,
+            titulo: x.titulo || anterior.titulo,
+            link: anterior.link || x.link, preco: x.preco || anterior.preco,
+            cupom: x.cupom || anterior.cupom };
+          atualizadas++;
+          primeira ||= chaveProduto(url);
+        } else {
+          atualizada.push({ ...x, ...dados, publicado: false });
+          adicionadas++;
+          primeira ||= chave;
+        }
+      }
+      if (atualizada.length > 300) throw new Error("Limite de 300 itens. Remova produtos antigos antes de importar.");
+      setFila(atualizada);
+      setTextoPainel("");
+      setLinksPainelConfirmados(false);
+      setChavesLote([]); setLinksLote(""); setConfirmadoLote(false);
+      if (primeira) setSelecionado(primeira);
+      setConferido(false); setConferidoEm(0); setEntregaAssinatura("");
+      setAviso(adicionadas + " oferta(s) do painel adicionada(s), " + atualizadas + " atualizada(s), " + repetidas + " já publicada(s). Confira os dados antes de enviar.");
+    } catch (e) { setAviso(e instanceof Error ? e.message : "Não foi possível importar."); }
+  }
+
   function importar() {
     try {
       const dados: unknown = JSON.parse(lote.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
@@ -1237,6 +1295,15 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           {fila.length >= 300 && <p className="text-xs text-alerta">Fila no limite de 300 produtos; remova itens antigos para receber novidades.</p>}
         </div>
         <details className="rounded-[12px] border border-linha p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Ofertas da Central oficial · ganhos extras e exclusivos</summary>
+          <p className="mt-2 text-xs text-tinta-3">Cole o conteúdo compartilhado pela Central de Afiliados, mantendo seus links oficiais. Vários links puros podem ser colados de uma vez; para mensagens completas, separe cada produto com uma linha contendo ---.</p>
+          <a href="https://www.mercadolivre.com.br/afiliados" target="_blank" rel="noopener noreferrer" className={btn + " mt-2 w-full"}><ExternalLink className="h-4 w-4" /> Abrir Central de Afiliados</a>
+          <textarea aria-label="Conteúdo copiado do painel oficial" className="campo mt-2 resize-y" rows={5} value={textoPainel} onChange={e => { setTextoPainel(e.target.value.slice(0, 60000)); setLinksPainelConfirmados(false); }} placeholder={"Produto: nome do produto\nPor R$...\nGanhos extras: ...%\nCupom: ...\nhttps://meli.la/..."} />
+          <label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={linksPainelConfirmados} onChange={e => setLinksPainelConfirmados(e.target.checked)} /> Estes links foram gerados na minha conta; conferirei os dados e as condições antes de compartilhar.</label>
+          <button type="button" disabled={!pronta || !linksPainelConfirmados || !textoPainel.trim()} onClick={importarPainel} className={btn + " mt-2 w-full"}>Adicionar à mesma fila</button>
+          <p className="mt-2 text-xs text-tinta-3">O programa não oferece API de afiliados documentada. Esta entrada é feita pelo operador, não por acesso à conta. Os ganhos registrados ficam só no painel. Sem URL direta, a identificação é pelo link curto e não garante deduplicação entre links de um mesmo anúncio.</p>
+        </details>
+        <details className="rounded-[12px] border border-linha p-3">
           <summary className="cursor-pointer text-sm font-semibold">Importação manual (opcional)</summary>
           <label className="sr-only" htmlFor="lote-fila">Importar JSON do Radar</label>
           <textarea id="lote-fila" className="campo mt-2 resize-y" rows={3} value={lote} onChange={e => { setLote(e.target.value); setConfirmarImportados(false); }} placeholder='Cole o JSON do Radar: [{"titulo":"...","url":"https://www.mercadolivre.com.br/...","preco":"R$ ...","cupom":""}]' />
@@ -1272,13 +1339,21 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           <select className="campo mt-1" value={selecionado} onChange={e => { setSelecionado(e.target.value); setConferido(false); setConferidoEm(0); setEntregaAssinatura(""); setAviso(""); }}>
             <option value="">Selecione um produto</option>
             {fila.filter(i => mostrarPublicados || !i.publicado || chaveProduto(i.url) === selecionado).map(i => (
-              <option key={chaveProduto(i.url)} value={chaveProduto(i.url)}>{i.publicado ? "✓ " : ""}{i.titulo}{i.preco ? " · " + i.preco : ""}</option>
+              <option key={chaveProduto(i.url)} value={chaveProduto(i.url)}>{i.publicado ? "✓ " : ""}{i.titulo || "Identificar produto"}{i.preco ? " · " + i.preco : ""}{i.painelTipoGanho === "extra" && Number.isFinite(i.painelGanhoPct) ? " · Ganhos extras " + i.painelGanhoPct + "%" : ""}</option>
             ))}
           </select>
         </label>
         {item && (
           <div className="space-y-3 rounded-[12px] border border-linha bg-superficie p-3">
-            <a href={item.url} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir anúncio no Mercado Livre</a>
+            <a href={item.url} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> {urlProdutoML(item.url) ? "Abrir anúncio no Mercado Livre" : "Abrir link oficial"}</a>
+            {item.painelImportadoEm && <div className="rounded-[10px] border border-linha p-2 space-y-1 text-xs">
+              <strong>Central de Afiliados · dados importados pelo operador</strong>
+              <p>Importação: {horaRadar(Date.parse(item.painelImportadoEm), true)}. Não é confirmação de disponibilidade.</p>
+              {Number.isFinite(item.painelGanhoPct) && <p>{item.painelTipoGanho === "extra" ? "Ganhos extras exibidos" : "Ganhos exibidos"}: {item.painelGanhoPct}%. Confira a campanha vigente.</p>}
+              {item.painelPreco && <p>Preço informado na Central: {item.painelPreco}</p>}
+              {item.painelCupom && <p className="whitespace-pre-wrap">Condições informadas: {item.painelCupom}</p>}
+              {!urlProdutoML(item.url) && <p className="text-alerta">Somente link curto: confirme o anúncio e a variante. Se possível, importe também a URL direta para deduplicar com o Radar.</p>}
+            </div>}
             {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">{item.radarOrigem === "catalogo" ? "Data de origem no catálogo (não é verificação do anúncio): " : "Preço informado pelo Radar em "}{new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
             <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
             {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: o Radar encontrou preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
@@ -1294,7 +1369,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
                 {registroCupom.descricao && <p className="break-words">{registroCupom.descricao}</p>}
               </> : <p className="text-alerta">{cuponsDisponiveis ? "Cupom não localizado no cadastro. Confirme código, mínimo, teto e elegibilidade." : "Cadastro de cupons indisponível. Confira todas as condições no Mercado Livre."}</p>}
             </div>}
-            <label className="block text-sm">Seu link oficial<input className="campo mt-1" type="url" value={item.link} disabled={item.publicado} onChange={e => editar({ link: e.target.value })} placeholder="https://meli.la/..." /></label>
+            <label className="block text-sm">Seu link oficial<input className="campo mt-1" type="url" value={item.link} disabled={item.publicado || !urlProdutoML(item.url)} onChange={e => editar({ link: e.target.value })} placeholder="https://meli.la/..." /></label>
             {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferenciaValida} onChange={e => { const n = Date.now(); setAgora(n); setConferido(e.target.checked); setConferidoEm(e.target.checked ? n : 0); setConferidoAssinatura(e.target.checked ? assinaturaItem : ""); }} /> Conferi preço, validade do cupom, disponibilidade e correspondência do link oficial na minha conta. </label>}
             {!item.publicado && <p role="status" className={conferenciaValida ? "text-xs text-tinta-2" : "text-xs text-alerta"}>{conferenciaValida ? "Conferência válida por mais " + segundosRestantes + " s. Consulte novamente se houver alteração." : dadosConferidos ? "Conferência vencida. Confira novamente para liberar o envio." : "A oferta precisa de conferência atual antes do envio."}</p>}
             {linkOficialFila(item.link) && <pre className="whitespace-pre-wrap break-words rounded-[10px] border border-linha p-3 text-xs">{mensagem}</pre>}
