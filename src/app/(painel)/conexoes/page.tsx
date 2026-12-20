@@ -82,6 +82,9 @@ export default function ConexoesPage() {
   const [destino, setDestino] = useState("");
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
+  const [canaisTeste, setCanaisTeste] = useState<{ id: string; titulo: string }[]>([]);
+  const [acaoTelegram, setAcaoTelegram] = useState<"descobrir" | "testar" | null>(null);
+  const [avisoTelegram, setAvisoTelegram] = useState("");
   const [instancia, setInstancia] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [testandoId, setTestandoId] = useState<string | null>(null);
@@ -212,6 +215,29 @@ export default function ConexoesPage() {
     setTimeout(() => setCopiado(false), 2000);
   }
 
+  async function testarTelegramPrivado(acao: "descobrir" | "testar") {
+    if (!token.trim() || acaoTelegram || (acao === "testar" && !canaisTeste.some(c => c.id === destino))) return;
+    setAcaoTelegram(acao);
+    setAvisoTelegram("");
+    if (acao === "descobrir") setCanaisTeste([]);
+    try {
+      const res = await fetch("/api/conexoes/telegram-teste", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao, token: token.trim(), destino }),
+      });
+      const data = await res.json() as { erro?: string; canais?: { id: string; titulo: string }[]; ok?: boolean; canal?: { id: string; titulo: string } };
+      if (!res.ok) { setAvisoTelegram(data.erro || "Não foi possível concluir o teste."); return; }
+      if (acao === "descobrir") {
+        const lista = data.canais || [];
+        setCanaisTeste(lista);
+        setAvisoTelegram(lista.length ? "Selecione seu canal de testes na lista." : "Nenhum canal privado encontrado. Publique uma mensagem de texto no canal após adicionar o bot e tente novamente.");
+      } else {
+        setAvisoTelegram(data.ok ? "Mensagem de teste entregue ao Telegram. Confira o canal " + (data.canal?.titulo || "selecionado") + ". Nenhuma oferta foi enviada." : "O Telegram não confirmou o envio.");
+      }
+    } catch { setAvisoTelegram("Falha ao comunicar com o painel. Tente novamente."); }
+    finally { setAcaoTelegram(null); }
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (!nome.trim()) return;
@@ -224,6 +250,7 @@ export default function ConexoesPage() {
     setDestino("");
     setEndpoint("");
     setToken("");
+    setCanaisTeste([]); setAvisoTelegram("");
     setInstancia("");
     setGaveta(false);
     setAviso("Conexão salva.");
@@ -676,7 +703,8 @@ export default function ConexoesPage() {
             </label>
             <select
               value={tipo}
-              onChange={(e) => setTipo(e.target.value as Conexao["tipo"])}
+              disabled={!!acaoTelegram}
+              onChange={(e) => { setTipo(e.target.value as Conexao["tipo"]); setToken(""); setDestino(""); setCanaisTeste([]); setAvisoTelegram(""); }}
               className="campo"
             >
               <option value="telegram">Telegram (Bot API oficial)</option>
@@ -706,6 +734,7 @@ export default function ConexoesPage() {
               type="text"
               required
               value={destino}
+              disabled={!!acaoTelegram}
               onChange={(e) => setDestino(e.target.value)}
               placeholder={tipo === "telegram" ? "@meu_canal" : "1203630...@g.us"}
               className="campo font-mono text-sm"
@@ -748,14 +777,36 @@ export default function ConexoesPage() {
             <input
               type="password"
               value={token}
-              onChange={(e) => setToken(e.target.value)}
+              disabled={!!acaoTelegram}
+              autoComplete="off"
+              onChange={(e) => { setToken(e.target.value); setCanaisTeste([]); setAvisoTelegram(""); }}
               placeholder="Cole o token aqui"
               className="campo font-mono text-sm"
             />
           </div>
+          {tipo === "telegram" && <div className="space-y-2 rounded-[12px] border border-linha p-3">
+            <p className="text-sm font-semibold">Testar canal privado</p>
+            <p className="text-xs text-tinta-3">Adicione o bot como administrador do canal, com permissão de publicar. Cole o token acima. Você pode testar sem salvar a conexão e sem ativar envios automáticos.</p>
+            <button type="button" disabled={!!acaoTelegram || !token.trim()} onClick={() => testarTelegramPrivado("descobrir")} className="campo w-full cursor-pointer text-sm font-semibold disabled:opacity-50">
+              {acaoTelegram === "descobrir" ? "Procurando..." : "Encontrar meu canal privado"}
+            </button>
+            {canaisTeste.length > 0 && <>
+              <label className="block text-xs">Canal privado encontrado
+                <select className="campo mt-1" disabled={!!acaoTelegram} value={canaisTeste.some(c => c.id === destino) ? destino : ""} onChange={e => { setDestino(e.target.value); setAvisoTelegram(""); }}>
+                  <option value="">Selecione seu canal de testes</option>
+                  {canaisTeste.map(c => <option key={c.id} value={c.id}>{c.titulo} ({c.id})</option>)}
+                </select>
+              </label>
+              <button type="button" disabled={!!acaoTelegram || !canaisTeste.some(c => c.id === destino)} onClick={() => testarTelegramPrivado("testar")} className="campo w-full cursor-pointer text-sm font-semibold disabled:opacity-50">
+                {acaoTelegram === "testar" ? "Enviando teste..." : "Enviar uma mensagem de teste ao canal"}
+              </button>
+            </>}
+            {avisoTelegram && <p role="status" className="text-xs break-words">{avisoTelegram}</p>}
+          </div>}
           <button
             type="submit"
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-acao px-4 text-sm font-semibold text-acao-texto hover:bg-acao-forte"
+            disabled={!!acaoTelegram}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-acao px-4 text-sm font-semibold text-acao-texto hover:bg-acao-forte disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             <span>Salvar conexão</span>
