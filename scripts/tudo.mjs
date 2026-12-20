@@ -36,6 +36,9 @@ const raiz = process.cwd();
 const waDir = path.join(raiz, "servicos", "whatsapp");
 const appUrl = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 const producao = process.argv.includes("--producao") || process.env.PEGA_PRODUCAO === "1";
+// Reutiliza o coletor original sem conectar WhatsApp nem iniciar o piloto de envios.
+const soGarimpo = process.argv.includes("--so-garimpo") || process.env.PEGA_SO_GARIMPO === "1";
+if (soGarimpo) process.env.PEGA_PAUSAR_AUTOMACAO = "1";
 
 /** Segredo compartilhado entre painel, coletor e WhatsApp (dados/segredo-interno). */
 function segredoInterno() {
@@ -77,7 +80,7 @@ if (producao && !fs.existsSync(path.join(raiz, ".next", "BUILD_ID"))) {
 }
 
 console.log(
-  `[tudo] Subindo pega-oferta ${producao ? "(PRODUCAO)" : "(desenvolvimento)"}: Web + WhatsApp QR + Coletor 20s + Piloto Automatico...`
+  `[tudo] Subindo pega-oferta ${producao ? "(PRODUCAO)" : "(desenvolvimento)"}: ${soGarimpo ? "Web + garimpo original (sem envio automático)" : "Web + WhatsApp QR + Coletor 20s + Piloto Automatico"}...`
 );
 subir("web", "npm", ["run", producao ? "start" : "dev"], raiz);
 
@@ -94,7 +97,9 @@ if (process.platform === "darwin" && process.env.PEGA_DEIXAR_DORMIR !== "1") {
   }
 }
 
-if (fs.existsSync(path.join(waDir, "node_modules"))) {
+if (soGarimpo) {
+  console.log("[tudo] Só garimpo: WhatsApp e piloto de envios não serão iniciados.");
+} else if (fs.existsSync(path.join(waDir, "node_modules"))) {
   subir("whatsapp", "npm", ["start"], waDir, true);
 } else {
   console.log("[tudo] servicos/whatsapp nao instalado. Rode: cd servicos/whatsapp && npm install");
@@ -104,6 +109,10 @@ if (fs.existsSync(path.join(waDir, "node_modules"))) {
 let coletandoFontes = false;
 async function rodarColetorContinuo() {
   if (coletandoFontes) return;
+  if (soGarimpo) {
+    const hora = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Fortaleza", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    if (hora < 7 || hora >= 23) return;
+  }
   coletandoFontes = true;
   try {
     const res = await fetch(`${appUrl}/api/fontes/coletar`, {
