@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
 import { GeradorCardModal } from "@/components/gerador-card";
+import { cupomBloqueado, cupomRegistrado, type CupomRadar } from "@/lib/radar-cupom";
 import {
   AlertTriangle,
   Check,
@@ -807,7 +808,9 @@ function chaveProduto(valor: string): string {
   const item = u.searchParams.get("pdp_filters")?.match(/item_id:(MLB\d+)/i)?.[1] ||
     u.pathname.match(/\/(MLB-\d+)/i)?.[1] ||
     u.pathname.match(/\/(?:p|up)\/(MLB[A-Z]?\d+)/i)?.[1];
-  return item ? item.toUpperCase().replace("-", "") : u.origin + u.pathname;
+  const variante = u.searchParams.get("variation_id") || u.searchParams.get("variation");
+  const base = item ? item.toUpperCase().replace("-", "") : u.origin + u.pathname;
+  return variante && /^\d+$/.test(variante) ? base + ":v" + variante : base;
 }
 function linkOficialFila(valor: string): boolean {
   return /^https:\/\/meli\.la\/[A-Za-z0-9]+$/.test(valor.trim());
@@ -917,6 +920,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [buscandoRadar, setBuscandoRadar] = useState(false);
   const [radarRefresh, setRadarRefresh] = useState(0);
   const [catalogoStatus, setCatalogoStatus] = useState("Aguardando catálogo do Pega-Oferta.");
+  const [cuponsRadar, setCuponsRadar] = useState<CupomRadar[]>([]);
+  const [cuponsDisponiveis, setCuponsDisponiveis] = useState(false);
   const [chavesLote, setChavesLote] = useState<string[]>([]);
 
   useEffect(() => {
@@ -1054,6 +1059,34 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     return () => { ativo = false; ctl.abort(); window.clearInterval(timer); };
   }, [aberta, pronta, radarRefresh]);
 
+  // O cadastro original de cupons complementa a mesma fila, sem sugerir
+  // códigos genéricos automaticamente nem comprovar elegibilidade no caixa.
+  useEffect(() => {
+    if (!aberta || !pronta) return;
+    let ativo = true;
+    let ocupado = false;
+    const ctl = new AbortController();
+    async function lerCupons() {
+      if (ocupado) return;
+      ocupado = true;
+      try {
+        const r = await fetch("/api/cupons", { cache: "no-store", signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json() as { cupons?: CupomRadar[] };
+        if (!Array.isArray(d.cupons)) throw new Error("Cadastro inválido.");
+        if (ativo) {
+          setCuponsRadar(d.cupons.filter(c => c && typeof c.codigo === "string" && typeof c.loja === "string" &&
+            typeof c.validade === "string" && typeof c.status === "string" && typeof c.criado_em === "string"));
+          setCuponsDisponiveis(true);
+        }
+      } catch { if (ativo) setCuponsDisponiveis(false); }
+      finally { ocupado = false; }
+    }
+    void lerCupons();
+    const timer = window.setInterval(lerCupons, 20000);
+    return () => { ativo = false; ctl.abort(); window.clearInterval(timer); };
+  }, [aberta, pronta, radarRefresh]);
+
   function importar() {
     try {
       const dados: unknown = JSON.parse(lote.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
@@ -1165,8 +1198,10 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const conferenciaValida = dadosConferidos && conferenciaDentroDoPrazo(conferidoEm, prazo, agora);
   const segundosRestantes = conferenciaValida ? Math.ceil((conferidoEm + prazo - agora) / 1000) : 0;
   const dadosValidos = !!item && !item.publicado && !!item.titulo.trim() && !!item.preco.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
-  const podeCompartilhar = dadosValidos && conferenciaValida;
-  const podeEntregarAgora = () => dadosValidos && dadosConferidos && conferenciaDentroDoPrazo(conferidoEm, prazo, Date.now());
+  const registroCupom = item?.cupom.trim() ? cupomRegistrado(item.cupom, cuponsRadar) : undefined;
+  const bloqueioCupom = cupomBloqueado(registroCupom, agora);
+  const podeCompartilhar = dadosValidos && conferenciaValida && !bloqueioCupom;
+  const podeEntregarAgora = () => dadosValidos && dadosConferidos && !cupomBloqueado(registroCupom, Date.now()) && conferenciaDentroDoPrazo(conferidoEm, prazo, Date.now());
   const podeRegistrarPublicacao = dadosValidos && (entregaAssinatura === assinaturaItem || conferenciaValida);
   const desatualizadas = fila.filter(i => !i.publicado && !conferenciaDentroDoPrazo(Date.parse(i.radarUltimaLeituraEm || i.radarVerificadoEm || ""), prazoOferta(i, modoRadar), agora)).length;
   async function copiar() {
@@ -1250,6 +1285,15 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
             <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (confira no anúncio)" /></label>
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
+            {item.cupom.trim() && <div className="rounded-[10px] border border-linha p-2 text-xs space-y-1">
+              <strong>Condições do cupom</strong>
+              {registroCupom ? <>
+                <p className={bloqueioCupom ? "text-erro" : "text-tinta-2"}>{registroCupom.codigo} · {bloqueioCupom ? "Expirado no cadastro. Retire o cupom ou revise o cadastro antes de compartilhar." : "Encontrado no cadastro; elegibilidade ainda não confirmada."}</p>
+                {registroCupom.validade && <p>Validade informada: {registroCupom.validade}</p>}
+                {Number.isFinite(registroCupom.valor_minimo) && registroCupom.valor_minimo > 0 && <p>Compra mínima informada: {brl(registroCupom.valor_minimo)}. Confira no carrinho.</p>}
+                {registroCupom.descricao && <p className="break-words">{registroCupom.descricao}</p>}
+              </> : <p className="text-alerta">{cuponsDisponiveis ? "Cupom não localizado no cadastro. Confirme código, mínimo, teto e elegibilidade." : "Cadastro de cupons indisponível. Confira todas as condições no Mercado Livre."}</p>}
+            </div>}
             <label className="block text-sm">Seu link oficial<input className="campo mt-1" type="url" value={item.link} disabled={item.publicado} onChange={e => editar({ link: e.target.value })} placeholder="https://meli.la/..." /></label>
             {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferenciaValida} onChange={e => { const n = Date.now(); setAgora(n); setConferido(e.target.checked); setConferidoEm(e.target.checked ? n : 0); setConferidoAssinatura(e.target.checked ? assinaturaItem : ""); }} /> Conferi preço, validade do cupom, disponibilidade e correspondência do link oficial na minha conta. </label>}
             {!item.publicado && <p role="status" className={conferenciaValida ? "text-xs text-tinta-2" : "text-xs text-alerta"}>{conferenciaValida ? "Conferência válida por mais " + segundosRestantes + " s. Consulte novamente se houver alteração." : dadosConferidos ? "Conferência vencida. Confira novamente para liberar o envio." : "A oferta precisa de conferência atual antes do envio."}</p>}
