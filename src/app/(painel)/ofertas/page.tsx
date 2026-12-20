@@ -739,6 +739,7 @@ type ItemFila = {
   radarPreco?: string;
   radarCupom?: string;
   radarReaberta?: boolean;
+  radarOrigem?: "feed" | "catalogo";
 };
 
 const URL_RADAR = "https://raw.githubusercontent.com/jefferson1S/oferta-na-mao/radar-feed/radar/ofertas.json";
@@ -833,6 +834,7 @@ function mesclarRadar(fila: ItemFila[], candidatos: ItemFila[]): ItemFila[] {
       radarUltimaLeituraEm: candidato.radarVerificadoEm,
       radarPreco: candidato.preco,
       radarCupom: candidato.cupom,
+      radarOrigem: candidato.radarOrigem,
     };
     if (pos === undefined) {
       if (resultado.length >= 300) continue;
@@ -855,7 +857,7 @@ function mesclarRadar(fila: ItemFila[], candidatos: ItemFila[]): ItemFila[] {
     // Uma oferta já publicada só volta quando há uma oportunidade nova: preço menor ou cupom novo.
     // Não altere o texto histórico quando a oferta piora ou perde o cupom.
     if ((!mudouPreco && !mudouCupom) || (anterior.publicado && !melhorPreco && !novoCupom)) {
-      resultado[pos] = { ...anterior, ...metadados };
+      resultado[pos] = { ...anterior, ...metadados, radarOrigem: anterior.radarOrigem };
       continue;
     }
     // Cupom manual/exclusivo não é considerado inválido só porque o feed público não o encontrou.
@@ -914,6 +916,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [radarStatus, setRadarStatus] = useState("Aguardando leitura do Radar.");
   const [buscandoRadar, setBuscandoRadar] = useState(false);
   const [radarRefresh, setRadarRefresh] = useState(0);
+  const [catalogoStatus, setCatalogoStatus] = useState("Aguardando catálogo do Pega-Oferta.");
   const [chavesLote, setChavesLote] = useState<string[]>([]);
 
   useEffect(() => {
@@ -985,7 +988,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           if ([...u.searchParams.keys()].some(k => /^(matt_|affiliate|aff_|utm_)/i.test(k)) || /(?:matt_|affiliate)/i.test(u.hash)) continue;
           candidatos.push({ titulo: x.titulo.trim().slice(0, 200), url: u.href,
             preco: x.preco.trim().slice(0, 100), cupom: x.cupom.trim().slice(0, 350),
-            link: "", publicado: false, radarVerificadoEm: new Date(data).toISOString() });
+            link: "", publicado: false, radarVerificadoEm: new Date(data).toISOString(), radarOrigem: "feed" });
         }
         setFila(prev => mesclarRadar(prev, candidatos));
         setRadarStatus("Rodada: " + hora + " · " + candidatos.length + " candidatos válidos." + consulta + ". Novos produtos e alterações de preço/cupom são integrados à mesma fila.");
@@ -999,6 +1002,56 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     void atualizar();
     const intervalo = window.setInterval(atualizar, 120000);
     return () => { ativo = false; ctl.abort(); window.clearInterval(intervalo); };
+  }, [aberta, pronta, radarRefresh]);
+
+  useEffect(() => {
+    if (!aberta || !pronta) return;
+    let ativo = true;
+    let ocupado = false;
+    const ctl = new AbortController();
+    async function lerCatalogo() {
+      if (ocupado) return;
+      ocupado = true;
+      try {
+        const r = await fetch("/api/ofertas?loja=mercadolivre&status=nova", { cache: "no-store", signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json() as { ofertas?: Oferta[] };
+        if (!Array.isArray(d.ofertas)) throw new Error("Catálogo inválido.");
+        const candidatos: ItemFila[] = [];
+        const leitura = Date.now();
+        // Reutiliza a base do coletor original. Não dispara, não copia tag e não abre contas.
+        for (const o of d.ofertas) {
+          const data = Date.parse(o.criado_em || "");
+          if (o.loja !== "mercadolivre" || o.status !== "nova" || o.exemplo !== 0 ||
+              !Number.isFinite(o.preco) || o.preco <= 0 || !Number.isFinite(data) ||
+              data > leitura || leitura - data > 90 * 60000 || typeof o.titulo !== "string" ||
+              !o.titulo.trim() || typeof o.url_original !== "string" || !urlProdutoML(o.url_original)) continue;
+          const original = new URL(o.url_original);
+          const url = new URL(original.origin + original.pathname);
+          const item = original.searchParams.get("pdp_filters")?.match(/(?:^|\|)item_id:(MLB\d+)/i)?.[1];
+          if (item) url.searchParams.set("pdp_filters", "item_id:" + item.toUpperCase());
+          for (const param of ["variation", "variation_id"]) {
+            const value = original.searchParams.get(param);
+            if (value && /^\d+$/.test(value)) url.searchParams.set(param, value);
+          }
+          // Cupom e preço são candidatos do catálogo: exigem conferência do anúncio.
+          const cupom = typeof o.cupom === "string" ? o.cupom.trim().slice(0, 350) : "";
+          if (/https?:\/\/|www\.|meli\.la\//i.test([o.titulo, cupom].join(" "))) continue;
+          candidatos.push({ titulo: o.titulo.trim().slice(0, 200), url: url.href, preco: brl(o.preco), cupom,
+            link: "", publicado: false, radarVerificadoEm: new Date(data).toISOString(), radarOrigem: "catalogo" });
+        }
+        if (!ativo) return;
+        // Processar em ordem cronológica evita que um item velho sobrescreva o mais recente.
+        candidatos.sort((a, b) => Date.parse(a.radarVerificadoEm!) - Date.parse(b.radarVerificadoEm!));
+        setFila(prev => mesclarRadar(prev, candidatos));
+        setCatalogoStatus("Catálogo original: " + candidatos.length + " candidatos recentes · " + horaRadar(leitura, true) + ".");
+      } catch (e) {
+        if (ativo) setCatalogoStatus("Catálogo indisponível. Fila preservada.");
+      } finally { ocupado = false; }
+    }
+    void lerCatalogo();
+    const timer = window.setInterval(lerCatalogo, 20000);
+    return () => { ativo = false; ctl.abort(); window.clearInterval(timer); };
   }, [aberta, pronta, radarRefresh]);
 
   function importar() {
@@ -1142,7 +1195,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <button type="button" disabled={buscandoRadar || !pronta} onClick={() => setRadarRefresh(n => n + 1)} className={btn}><RefreshCw className={`h-4 w-4 ${buscandoRadar ? "animate-spin" : ""}`} /> {buscandoRadar ? "Consultando" : "Atualizar"}</button>
           </div>
           <p role="status" className="text-xs text-tinta-3">{radarStatus}</p>
-          <p className="text-xs text-tinta-3">Atualizar consulta o feed do GitHub, não confirma o estoque nem o preço ao vivo. A publicação continua manual.</p>
+          <p role="status" className="text-xs text-tinta-3">{catalogoStatus}</p>
+          <p className="text-xs text-tinta-3">Uma fila: catálogo do coletor original a cada 20 s e feed do GitHub a cada 2 min. Nenhuma dessas leituras comprova estoque ou preço ao vivo. A publicação continua manual.</p>
           <label className="block text-xs font-semibold">Modo de validade<select className="campo mt-1" value={modoRadar} onChange={e => { setModoRadar(e.target.value as ModoRadar); setConferido(false); setConferidoEm(0); }}><option value="normal">Normal · 10 min / cupom 2 min / relâmpago 1 min</option><option value="evento">Evento especial · 30 segundos</option></select></label>
           {desatualizadas > 0 && <p className="text-xs text-alerta">{desatualizadas} oferta(s) pendente(s) sem leitura recente do Radar. Verifique no anúncio antes de compartilhar.</p>}
           {fila.length >= 300 && <p className="text-xs text-alerta">Fila no limite de 300 produtos; remova itens antigos para receber novidades.</p>}
@@ -1190,7 +1244,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         {item && (
           <div className="space-y-3 rounded-[12px] border border-linha bg-superficie p-3">
             <a href={item.url} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir anúncio no Mercado Livre</a>
-            {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">Preço informado pelo Radar em {new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
+            {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">{item.radarOrigem === "catalogo" ? "Data de origem no catálogo (não é verificação do anúncio): " : "Preço informado pelo Radar em "}{new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
             <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
             {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: o Radar encontrou preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
