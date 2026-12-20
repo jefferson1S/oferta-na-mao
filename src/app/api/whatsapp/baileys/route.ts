@@ -15,6 +15,23 @@ export async function GET(req: Request) {
   const instancia = searchParams.get("instancia") || "";
   const forcar = searchParams.get("forcar") || "";
 
+  const canal = searchParams.get("canal");
+  if (canal !== null) {
+    if (!/^[A-Za-z0-9]{15,40}$/.test(canal)) {
+      return NextResponse.json({ erro: "Codigo de convite invalido." }, { status: 400 });
+    }
+    try {
+      const qs = new URLSearchParams({ convite: canal, instancia: instancia || "principal" });
+      const res = await fetch(`${WA_URL}/canal?${qs}`, {
+        headers: headers(), cache: "no-store", signal: AbortSignal.timeout(20000),
+      });
+      const data = await res.json().catch(() => ({}));
+      return NextResponse.json(data, { status: res.status });
+    } catch {
+      return NextResponse.json({ erro: "Consulta do canal indisponivel." }, { status: 503 });
+    }
+  }
+
   if (conviteJid) {
     try {
       const qs = new URLSearchParams({ jid: conviteJid });
