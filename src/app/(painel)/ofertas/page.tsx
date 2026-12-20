@@ -735,6 +735,10 @@ type ItemFila = {
   link: string;
   publicado: boolean;
   radarVerificadoEm?: string;
+  radarUltimaLeituraEm?: string;
+  radarPreco?: string;
+  radarCupom?: string;
+  radarReaberta?: boolean;
 };
 
 const URL_RADAR = "https://raw.githubusercontent.com/jefferson1S/oferta-na-mao/radar-feed/radar/ofertas.json";
@@ -807,6 +811,70 @@ function chaveProduto(valor: string): string {
 function linkOficialFila(valor: string): boolean {
   return /^https:\/\/meli\.la\/[A-Za-z0-9]+$/.test(valor.trim());
 }
+
+function textoRadar(valor: string): string {
+  return valor.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+}
+function centavosRadar(valor: string): number | null {
+  const m = valor.match(/R\$\s*([\d.]+),(\d{2})/i);
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, "")) * 100 + Number(m[2]);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+function mesclarRadar(fila: ItemFila[], candidatos: ItemFila[]): ItemFila[] {
+  const resultado = [...fila];
+  const posicoes = new Map(resultado.map((i, n) => [chaveProduto(i.url), n]));
+  for (const candidato of candidatos) {
+    const chave = chaveProduto(candidato.url);
+    const pos = posicoes.get(chave);
+    const data = Date.parse(candidato.radarVerificadoEm || "");
+    if (!Number.isFinite(data)) continue;
+    const metadados = {
+      radarUltimaLeituraEm: candidato.radarVerificadoEm,
+      radarPreco: candidato.preco,
+      radarCupom: candidato.cupom,
+    };
+    if (pos === undefined) {
+      if (resultado.length >= 300) continue;
+      posicoes.set(chave, resultado.length);
+      resultado.push({ ...candidato, ...metadados });
+      continue;
+    }
+    const anterior = resultado[pos];
+    const ultima = Date.parse(anterior.radarUltimaLeituraEm || anterior.radarVerificadoEm || "");
+    if (Number.isFinite(ultima) && data <= ultima) continue;
+    const precoAnterior = anterior.radarPreco ?? anterior.preco;
+    const cupomAnterior = anterior.radarCupom ?? anterior.cupom;
+    const mudouPreco = textoRadar(precoAnterior) !== textoRadar(candidato.preco);
+    const mudouCupom = textoRadar(cupomAnterior) !== textoRadar(candidato.cupom);
+    const precoPublicado = centavosRadar(anterior.preco);
+    const precoNovo = centavosRadar(candidato.preco);
+    const melhorPreco = mudouPreco && precoPublicado !== null && precoNovo !== null && precoNovo < precoPublicado;
+    const novoCupom = mudouCupom && !!candidato.cupom.trim() &&
+      textoRadar(candidato.cupom) !== textoRadar(anterior.cupom);
+    // Uma oferta já publicada só volta quando há uma oportunidade nova: preço menor ou cupom novo.
+    // Não altere o texto histórico quando a oferta piora ou perde o cupom.
+    if ((!mudouPreco && !mudouCupom) || (anterior.publicado && !melhorPreco && !novoCupom)) {
+      resultado[pos] = { ...anterior, ...metadados };
+      continue;
+    }
+    // Cupom manual/exclusivo não é considerado inválido só porque o feed público não o encontrou.
+    const cupomManual = anterior.radarCupom !== undefined
+      ? textoRadar(anterior.cupom) !== textoRadar(anterior.radarCupom)
+      : !anterior.radarVerificadoEm && !!anterior.cupom.trim();
+    resultado[pos] = {
+      ...anterior, ...metadados,
+      titulo: candidato.titulo,
+      preco: mudouPreco ? candidato.preco : anterior.preco,
+      cupom: mudouCupom && !(cupomManual && !candidato.cupom.trim()) ? candidato.cupom : anterior.cupom,
+      publicado: false,
+      radarVerificadoEm: candidato.radarVerificadoEm,
+      radarReaberta: anterior.publicado || anterior.radarReaberta,
+    };
+  }
+  return resultado;
+}
+
 function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => void }) {
   const [fila, setFila] = useState<ItemFila[]>([]);
   const [pronta, setPronta] = useState(false);
@@ -817,6 +885,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [aviso, setAviso] = useState("");
   const [selecionado, setSelecionado] = useState("");
   const [conferido, setConferido] = useState(false);
+  const [conferidoAssinatura, setConferidoAssinatura] = useState("");
   const [mostrarPublicados, setMostrarPublicados] = useState(false);
   const [radarStatus, setRadarStatus] = useState("Aguardando leitura do Radar.");
   const [buscandoRadar, setBuscandoRadar] = useState(false);
@@ -893,18 +962,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             preco: x.preco.trim().slice(0, 100), cupom: x.cupom.trim().slice(0, 350),
             link: "", publicado: false, radarVerificadoEm: new Date(data).toISOString() });
         }
-        setFila(prev => {
-          const vistos = new Set(prev.map(i => chaveProduto(i.url)));
-          const novos: ItemFila[] = [];
-          for (const candidato of candidatos) {
-            const chave = chaveProduto(candidato.url);
-            if (vistos.has(chave) || prev.length + novos.length >= 300) continue;
-            vistos.add(chave);
-            novos.push(candidato);
-          }
-          return novos.length ? [...prev, ...novos] : prev;
-        });
-        setRadarStatus("Rodada: " + hora + " · " + candidatos.length + " candidatos válidos." + consulta + ". A fila recebe apenas produtos ainda não cadastrados.");
+        setFila(prev => mesclarRadar(prev, candidatos));
+        setRadarStatus("Rodada: " + hora + " · " + candidatos.length + " candidatos válidos." + consulta + ". Novos produtos e alterações de preço/cupom são integrados à mesma fila.");
       } catch (e) {
         if (ativo) setRadarStatus("Radar indisponível às " + horaRadar(Date.now(), true) + ". " + (e instanceof Error ? e.message : "Falha na consulta") + ". A fila atual foi preservada.");
       } finally {
@@ -1020,7 +1079,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     "",
     "Publicidade / link de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração."
   ].filter((v, n) => v || n === 5).join("\n") : "";
-  const podeCompartilhar = !!item && !item.publicado && conferido && !!item.titulo.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
+  const assinaturaItem = item ? JSON.stringify([item.titulo, item.url, item.preco, item.cupom, item.link, item.radarVerificadoEm]) : "";
+  const conferenciaValida = conferido && conferidoAssinatura === assinaturaItem;
+  const podeCompartilhar = !!item && !item.publicado && conferenciaValida && !!item.titulo.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
   async function copiar() {
     if (!podeCompartilhar) return;
     try {
@@ -1094,11 +1155,12 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <a href={item.url} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir anúncio no Mercado Livre</a>
             {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">Preço informado pelo Radar em {new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
             <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
+            {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: o Radar encontrou preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
             <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (opcional)" /></label>
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
             <label className="block text-sm">Seu link oficial<input className="campo mt-1" type="url" value={item.link} disabled={item.publicado} onChange={e => editar({ link: e.target.value })} placeholder="https://meli.la/..." /></label>
-            {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferido} onChange={e => setConferido(e.target.checked)} /> Conferi preço, cupom e disponibilidade (quando informados) e gerei este link na minha conta. </label>}
+            {!item.publicado && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={conferenciaValida} onChange={e => { setConferido(e.target.checked); setConferidoAssinatura(e.target.checked ? assinaturaItem : ""); }} /> Conferi preço, cupom e disponibilidade (quando informados) e gerei este link na minha conta. </label>}
             {linkOficialFila(item.link) && <pre className="whitespace-pre-wrap break-words rounded-[10px] border border-linha p-3 text-xs">{mensagem}</pre>}
             {!item.publicado && (
               <>
@@ -1107,7 +1169,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
                 <a href={CANAL_OFERTAS} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir canal Oferta Na Mão</a>
                 <button type="button" disabled={!podeCompartilhar} onClick={() => {
                   const proximo = fila.find(i => !i.publicado && chaveProduto(i.url) !== selecionado);
-                  editar({ publicado: true }); setSelecionado(proximo ? chaveProduto(proximo.url) : "");
+                  editar({ publicado: true, radarReaberta: false }); setSelecionado(proximo ? chaveProduto(proximo.url) : "");
                   setAviso("Marcada como publicada por você.");
                 }} className={btn + " w-full"}><Check className="h-4 w-4" /> Já publiquei — próxima oferta</button>
               </>
