@@ -15,6 +15,18 @@ export function urlDiretaPainelML(valor: string): boolean {
       /(?:\/(?:p|up)\/MLB[A-Z]?\d+(?:\/|$)|\/MLB-\d+(?:[-/]|$))/i.test(u.pathname);
   } catch { return false; }
 }
+// A URL direta identifica o produto; não é o link de divulgação.
+function urlSemRastreio(valor: string): string {
+  const original = new URL(valor);
+  const limpa = new URL(original.origin + original.pathname);
+  const item = original.searchParams.get("pdp_filters")?.match(/(?:^|\|)item_id:(MLB\d+)/i)?.[1];
+  if (item) limpa.searchParams.set("pdp_filters", "item_id:" + item.toUpperCase());
+  for (const k of ["variation", "variation_id"]) {
+    const v = original.searchParams.get(k);
+    if (v && /^\d+$/.test(v)) limpa.searchParams.set(k, v);
+  }
+  return limpa.href;
+}
 function limpaLinha(s: string): string {
   return s.replace(/https?:\/\/[^\s<>()]+/gi, "").replace(/[*~`]/g, "")
     .replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D•:–-]+/u, "").trim();
@@ -42,7 +54,7 @@ export function lerImportacaoPainel(texto: string, lerPreco: LerPreco): EntradaP
     usados.add(link);
     const partes = bloco.split(/\r?\n/).map(limpaLinha).filter(Boolean);
     const nome = partes.find(l => /^(?:produto|t[ií]tulo)\s*:/i.test(l))?.replace(/^[^:]+:\s*/, "") ||
-      partes.find(l => l.length >= 6 && !/^(?:informaç|informa[cç][aã]o|cole|copie|acesse|ou acesse|link|id\s*:|c[oó]digo|cupom|use|por\s|de\s+r\$|r\$|pre[cç]o|ganhos?|comiss[aã]o|publicidade|loja|compartilhe|frete|desconto|validade|condi[cç]|m[ií]nimo|teto|at[eé]\s+r\$|\d+\s*%)/i.test(l)) || "";
+      partes.find(l => l.length >= 6 && !/^[A-Z0-9]{5,}-[A-Z0-9]{3,}$/.test(l) && !/^(?:informaç|informa[cç][aã]o|cole|copie|acesse|ou acesse|link|id\s*:|c[oó]digo|cupom|use|por\s|de\s+r\$|r\$|pre[cç]o|ganhos?|comiss[aã]o|publicidade|loja|compartilhe|frete|desconto|validade|condi[cç]|m[ií]nimo|teto|at[eé]\s+r\$|\d+\s*%)/i.test(l)) || "";
     // Reutiliza o parser original apenas em linhas explicitamente de preço.
     // Cupom, frete, teto, mínimo e comissão nunca viram preço do produto.
     const linhasPreco = partes.filter(l =>
@@ -52,7 +64,7 @@ export function lerImportacaoPainel(texto: string, lerPreco: LerPreco): EntradaP
     const cupom = partes.filter(l => /^(?:cupom|c[oó]digo do cupom|condi[cç][oõ]es|validade|m[ií]nimo|teto|elegibilidade)\s*:/i.test(l)).join("\n").slice(0, 350);
     const ganho = partes.map(l => l.match(/^ganhos?\s*(extras?)?\s*:?\s*(\d{1,3}(?:[,.]\d{1,2})?)\s*%$/i)).find(Boolean);
     const pct = ganho ? Number(ganho[2].replace(",", ".")) : NaN;
-    resultado.push({ titulo: nome.slice(0, 200), url: diretas[0] || link, link,
+    resultado.push({ titulo: nome.slice(0, 200), url: diretas[0] ? urlSemRastreio(diretas[0]) : link, link,
       preco: Number.isFinite(preco) && preco > 0 ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(preco) : "",
       cupom, ...(Number.isFinite(pct) && pct >= 0 && pct <= 100 ? { painelGanhoPct: pct, painelTipoGanho: ganho?.[1] ? "extra" as const : "normal" as const } : {}) });
   }
