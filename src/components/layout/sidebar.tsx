@@ -359,6 +359,13 @@ export function Sidebar({
           pendencia: true,
         },
         {
+          href: "/oferta-na-mao",
+          label: "Canal Oferta na Mão",
+          icon: MessageCircle,
+          corBg: "var(--sec-esteira-bg)",
+          corFg: "var(--sec-esteira-fg)",
+        },
+        {
           href: "/fila",
           label: "Esteira & Fila",
           icon: Activity,
