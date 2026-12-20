@@ -31,3 +31,7 @@ Data: 20/12/2026. Base: Pega Oferta v1.4.1, licença MIT. Orçamento de software
 - Sem dependência de serviço pago.
 
 Pendente: auditoria completa, testes executáveis, validação de comissões e suporte/autorização de envio a canais. Nenhuma dessas etapas está comprovada ainda.
+
+## Integração do assistente
+- A rota `/oferta-na-mao` usa o layout autenticado original e aparece no menu Operação. Seleciona ofertas do catálogo Mercado Livre com URL direta, preenche título e preço no assistente de links, exige revisão humana e mantém a fila local por navegador. Não publica automaticamente nem sincroniza a fila com a esteira original.
+- Verificação: sintaxe JavaScript do assistente compilada; falta build TypeScript e teste de navegação, banco e clipboard em ambiente real. Não conectar WhatsApp ou Mercado Livre antes da revisão e dos testes.
