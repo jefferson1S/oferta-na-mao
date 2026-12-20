@@ -759,6 +759,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [fila, setFila] = useState<ItemFila[]>([]);
   const [pronta, setPronta] = useState(false);
   const [lote, setLote] = useState("");
+  const [linksLote, setLinksLote] = useState("");
+  const [confirmadoLote, setConfirmadoLote] = useState(false);
+  const [confirmarImportados, setConfirmarImportados] = useState(false);
   const [aviso, setAviso] = useState("");
   const [selecionado, setSelecionado] = useState("");
   const [conferido, setConferido] = useState(false);
@@ -787,9 +790,10 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     try {
       const dados: unknown = JSON.parse(lote.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
       if (!Array.isArray(dados) || !dados.length || dados.length > 100) throw new Error("Cole uma lista JSON de 1 a 100 produtos.");
-      const novos: ItemFila[] = [];
-      const vistos = new Set(fila.map(i => chaveProduto(i.url)));
-      let repetidos = 0;
+      const atualizada = [...fila];
+      const vistos = new Set<string>();
+      let novos = 0, vinculados = 0, repetidos = 0;
+      let primeiro = "";
       for (const [n, x] of dados.entries()) {
         if (!x || typeof x.titulo !== "string" || !x.titulo.trim() ||
           typeof x.url !== "string" || !urlProdutoML(x.url.trim())) {
@@ -797,21 +801,66 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         }
         const url = x.url.trim();
         const chave = chaveProduto(url);
+        const link = typeof x.link === "string" ? x.link.trim() : "";
+        if (x.link !== undefined && typeof x.link !== "string") throw new Error("Produto " + (n + 1) + ": link inválido.");
+        if (link && (!linkOficialFila(link) || !confirmarImportados)) throw new Error("Produto " + (n + 1) + ": confirme a origem dos links oficiais meli.la.");
         if (vistos.has(chave)) { repetidos++; continue; }
         vistos.add(chave);
-        novos.push({ titulo: x.titulo.trim().slice(0, 200), url, preco: typeof x.preco === "string" ? x.preco.trim().slice(0, 100) : "", cupom: typeof x.cupom === "string" ? x.cupom.trim().slice(0, 350) : "", link: "", publicado: false });
+        const pos = atualizada.findIndex(i => chaveProduto(i.url) === chave);
+        if (link && atualizada.some(i => chaveProduto(i.url) !== chave && i.link.trim() === link))
+          throw new Error("Produto " + (n + 1) + ": link já vinculado a outro produto.");
+        if (pos >= 0) {
+          if (!atualizada[pos].publicado && !linkOficialFila(atualizada[pos].link) && link) {
+            atualizada[pos] = { ...atualizada[pos], link,
+              preco: typeof x.preco === "string" ? x.preco.trim().slice(0, 100) : atualizada[pos].preco,
+              cupom: typeof x.cupom === "string" ? x.cupom.trim().slice(0, 350) : atualizada[pos].cupom };
+            vinculados++;
+            primeiro ||= chave;
+          } else { repetidos++; }
+          continue;
+        }
+        atualizada.push({ titulo: x.titulo.trim().slice(0, 200), url, preco: typeof x.preco === "string" ? x.preco.trim().slice(0, 100) : "", cupom: typeof x.cupom === "string" ? x.cupom.trim().slice(0, 350) : "", link, publicado: false });
+        novos++;
+        if (link) vinculados++;
+        primeiro ||= chave;
       }
-      if (fila.length + novos.length > 300) throw new Error("Limite de 300 itens. Remova os produtos antigos antes de importar.");
-      setFila(prev => [...prev, ...novos]);
+      if (atualizada.length > 300) throw new Error("Limite de 300 itens. Remova os produtos antigos antes de importar.");
+      setFila(atualizada);
       setLote("");
-      if (novos.length) { setSelecionado(chaveProduto(novos[0].url)); setConferido(false); }
-      setAviso(novos.length + " produtos adicionados; " + repetidos + " repetidos ignorados.");
+      setConfirmarImportados(false);
+      setLinksLote("");
+      setConfirmadoLote(false);
+      if (primeiro) { setSelecionado(primeiro); setConferido(false); }
+      setAviso(novos + " produtos adicionados; " + vinculados + " links vinculados; " + repetidos + " repetidos ignorados.");
     } catch (e) { setAviso(e instanceof Error ? e.message : "Lista inválida."); }
+  }
+  const pendentesSemLink = fila.filter(i => !i.publicado && !linkOficialFila(i.link)).slice(0, 30);
+  const retornoLote = linksLote.trim().split(/\s+/).filter(Boolean);
+  const loteValido = pendentesSemLink.length > 0 && retornoLote.length === pendentesSemLink.length &&
+    retornoLote.every(linkOficialFila) && new Set(retornoLote).size === retornoLote.length &&
+    !retornoLote.some(link => fila.some(i => i.link.trim() === link));
+  async function copiarURLs() {
+    try {
+      await navigator.clipboard.writeText(pendentesSemLink.map(i => i.url).join("\n"));
+      setAviso("URLs copiadas. Cole no gerador oficial, uma por linha.");
+    } catch { setAviso("Não foi possível copiar. Selecione as URLs abaixo manualmente."); }
+  }
+  function vincularLote() {
+    if (!loteValido || !confirmadoLote) return;
+    const mapa = new Map(pendentesSemLink.map((i, n) => [chaveProduto(i.url), retornoLote[n]]));
+    setFila(prev => prev.map(i => !i.publicado && !linkOficialFila(i.link) && mapa.has(chaveProduto(i.url))
+      ? { ...i, link: mapa.get(chaveProduto(i.url))! } : i));
+    setSelecionado(chaveProduto(pendentesSemLink[0].url));
+    setConferido(false);
+    setLinksLote("");
+    setConfirmadoLote(false);
+    setAviso(retornoLote.length + " links vinculados. Confira o produto e o preço antes de compartilhar.");
   }
   const item = fila.find(i => chaveProduto(i.url) === selecionado);
   function editar(patch: Partial<ItemFila>) {
     setFila(prev => prev.map(i => chaveProduto(i.url) === selecionado ? { ...i, ...patch } : i));
     setConferido(false);
+    setConfirmadoLote(false);
   }
   const mensagem = item ? [
     "*" + item.titulo.replace(/[*_~`]/g, "").trim() + "*",
@@ -840,14 +889,31 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-[10px] border border-linha-forte px-3 py-2 text-sm font-semibold text-tinta disabled:opacity-40";
   return (
     <Gaveta aberta={aberta} aoFechar={aoFechar} sobrelinha="OFERTA NA MÃO" titulo="Fila WhatsApp"
-      subtitulo="Importe os produtos do Radar e prepare links oficiais, um por vez. Nenhuma publicação automática.">
+      subtitulo="Importe ofertas e vincule seus links oficiais em lote. Revise e compartilhe cada mensagem. Nenhuma publicação automática.">
       <div className="space-y-4">
         <div className="rounded-[12px] border border-linha p-3">
           <label className="block text-sm font-semibold" htmlFor="lote-fila">Importar lista do Radar</label>
-          <textarea id="lote-fila" className="campo mt-2 resize-y" rows={3} value={lote} onChange={e => setLote(e.target.value)} placeholder='Cole o JSON do Radar: [{"titulo":"...","url":"https://www.mercadolivre.com.br/...","preco":"R$ ...","cupom":""}]' />
+          <textarea id="lote-fila" className="campo mt-2 resize-y" rows={3} value={lote} onChange={e => { setLote(e.target.value); setConfirmarImportados(false); }} placeholder='Cole o JSON do Radar: [{"titulo":"...","url":"https://www.mercadolivre.com.br/...","preco":"R$ ...","cupom":""}]' />
+          {/"link"\s*:/.test(lote) && <label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmarImportados} onChange={e => setConfirmarImportados(e.target.checked)} /> Confirmei que os links meli.la do JSON foram gerados na minha conta e correspondem a cada produto.</label>}
           <button type="button" disabled={!pronta || !lote.trim()} onClick={importar} className={btn + " mt-2 w-full"}>Importar ofertas</button>
           <p className="mt-2 text-xs text-tinta-3">Fila salva apenas neste navegador. Não apague os dados do site se quiser mantê-la.</p>
         </div>
+        {pendentesSemLink.length > 0 && (
+          <div className="space-y-2 rounded-[12px] border border-linha p-3">
+            <h3 className="font-semibold text-sm">Gerar links em lote · {pendentesSemLink.length} produtos</h3>
+            <button type="button" onClick={copiarURLs} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar URLs dos produtos</button>
+            <details className="text-xs"><summary>Ver URLs na ordem de envio</summary><textarea readOnly rows={3} className="campo mt-1" value={pendentesSemLink.map(i => i.url).join("\n")} /></details>
+            <a href="https://www.mercadolivre.com.br/afiliados/linkbuilder" target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir gerador oficial do Mercado Livre</a>
+            <label htmlFor="retorno-links" className="block text-xs">Cole os links oficiais retornados, um por linha, na mesma ordem.</label>
+            <textarea id="retorno-links" className="campo resize-y" rows={3} value={linksLote} onChange={e => { setLinksLote(e.target.value); setConfirmadoLote(false); }} placeholder="https://meli.la/..." />
+            {linksLote.trim() && !loteValido && <p className="text-xs text-alerta">São necessários {pendentesSemLink.length} links meli.la válidos, distintos e ainda não usados. Recebidos: {retornoLote.length}.</p>}
+            {loteValido && <>
+              <ol className="space-y-2 text-xs">{pendentesSemLink.map((i, n) => <li key={chaveProduto(i.url)} className="break-words"><strong>{n + 1}. {i.titulo}</strong><br /><a className="underline" href={retornoLote[n]} target="_blank" rel="noopener noreferrer">{retornoLote[n]}</a></li>)}</ol>
+              <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmadoLote} onChange={e => setConfirmadoLote(e.target.checked)} /> Conferi que cada link corresponde ao produto indicado e foi gerado na minha conta.</label>
+              <button type="button" disabled={!confirmadoLote} onClick={vincularLote} className={btn + " w-full bg-acao text-acao-texto"}>Vincular {retornoLote.length} links</button>
+            </>}
+          </div>
+        )}
         {aviso && <p role="status" className="rounded-[10px] border border-linha p-3 text-sm">{aviso}</p>}
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold">{fila.length - publicados} pendentes · {publicados} publicadas</span>
@@ -882,7 +948,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
                 }} className={btn + " w-full"}><Check className="h-4 w-4" /> Já publiquei — próxima oferta</button>
               </>
             )}
-            <button type="button" onClick={() => { if (window.confirm("Remover esta oferta da fila?")) { setFila(prev => prev.filter(i => chaveProduto(i.url) !== selecionado)); setSelecionado(""); setConferido(false); } }} className={btn + " w-full text-erro"}>Remover da fila</button>
+            <button type="button" onClick={() => { if (window.confirm("Remover esta oferta da fila?")) { setFila(prev => prev.filter(i => chaveProduto(i.url) !== selecionado)); setSelecionado(""); setConferido(false); setConfirmadoLote(false); setLinksLote(""); } }} className={btn + " w-full text-erro"}>Remover da fila</button>
           </div>
         )}
       </div>
