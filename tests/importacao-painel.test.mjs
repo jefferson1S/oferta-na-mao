@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lerImportacaoPainel } from "../src/lib/importacao-painel.ts";
+import { lerImportacaoPainel, reabrirOfertaPainel } from "../src/lib/importacao-painel.ts";
 import { extrairPrecos } from "../src/lib/preco.ts";
 
 const ler = (s) => lerImportacaoPainel(s, extrairPrecos);
@@ -53,4 +53,14 @@ test("não assume preço em valores conflitantes, parcelas ou preço antigo isol
     assert.equal(ler("Produto: Produto de teste\n" + p + "\nhttps://meli.la/AAA")[0].preco, "", p);
   }
   assert.equal(ler("Produto: Produto de teste\nDe R$ 299,90\nPor R$ 199,90\nhttps://meli.la/AAA")[0].preco.replace(/\s+/g, " "), "R$ 199,90");
+});
+
+test("reabre somente por preço menor ou código novo e não por texto ou comissão", () => {
+  const a = {preco: "R$ 199,90", cupom: "Cupom: TESTE10\nValidade: hoje"};
+  assert.equal(reabrirOfertaPainel(a, {preco: "R$ 189,90", cupom: ""}), true);
+  assert.equal(reabrirOfertaPainel(a, {preco: "", cupom: "Cupom: TESTE20"}), true);
+  assert.equal(reabrirOfertaPainel(a, {preco: "R$ 209,90", cupom: "Cupom: teste10\nValidade: amanhã"}), false);
+  assert.equal(reabrirOfertaPainel(a, {preco: "R$ 199,90", cupom: "Cupom: exclusivo"}), false);
+  assert.equal(reabrirOfertaPainel(a, {preco: "", cupom: "Cupom: 10% de desconto"}), false);
+  assert.equal(reabrirOfertaPainel({preco: "", cupom: ""}, {preco: "R$ 199,90", cupom: ""}), false);
 });
