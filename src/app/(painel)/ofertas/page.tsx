@@ -738,6 +738,51 @@ type ItemFila = {
 };
 
 const URL_RADAR = "https://raw.githubusercontent.com/jefferson1S/oferta-na-mao/radar-feed/radar/ofertas.json";
+const API_RADAR = "https://api.github.com/repos/jefferson1S/oferta-na-mao/contents/radar/ofertas.json";
+
+function horaRadar(data: number, segundos = false): string {
+  return new Date(data).toLocaleString("pt-BR", {
+    timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: segundos ? "2-digit" : undefined,
+  });
+}
+
+async function lerRadar(signal: AbortSignal) {
+  // A API de conteúdo consulta a branch; a CDN do raw pode retornar uma revisão antiga.
+  const nonce = Date.now().toString(36);
+  const fontes = [
+    { url: API_RADAR + "?ref=radar-feed&_=" + nonce, nome: "GitHub API", api: true },
+    { url: URL_RADAR + "?v=" + nonce, nome: "cache público (reserva)", api: false },
+  ];
+  let falha = "";
+  for (const fonte of fontes) {
+    if (signal.aborted) throw new Error("Consulta cancelada.");
+    try {
+      const r = await fetch(fonte.url, {
+        cache: "no-store", credentials: "omit",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+        ...(fonte.api ? { headers: { Accept: "application/vnd.github.raw+json" } } : {}),
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      let bruto = await r.text();
+      if (bruto.length > 150000) throw new Error("Feed grande demais.");
+      let feed = JSON.parse(bruto);
+      // Compatível também com a representação padrão da API de conteúdo.
+      if (fonte.api && feed?.encoding === "base64" && typeof feed.content === "string") {
+        bruto = new TextDecoder().decode(Uint8Array.from(atob(feed.content.replace(/\s/g, "")), c => c.charCodeAt(0)));
+        if (bruto.length > 100000) throw new Error("Feed grande demais.");
+        feed = JSON.parse(bruto);
+      }
+      if (bruto.length > 100000 || feed?.schema !== 1 || !Array.isArray(feed.ofertas) || feed.ofertas.length > 100)
+        throw new Error("Formato de feed inválido.");
+      return { feed, origem: fonte.nome };
+    } catch (e) {
+      if (signal.aborted) throw e;
+      falha += (falha ? "; " : "") + fonte.nome + ": " + (e instanceof Error ? e.message : "erro de leitura");
+    }
+  }
+  throw new Error(falha);
+}
 const CHAVE_FILA = "oferta-na-mao:fila-whatsapp:v1";
 function urlProdutoML(valor: string): boolean {
   try {
@@ -801,28 +846,23 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
       if (carregando) return;
       carregando = true;
       setBuscandoRadar(true);
+      setRadarStatus("Consultando a última rodada do Radar...");
       try {
-        const r = await fetch(URL_RADAR + "?v=" + Math.floor(Date.now() / 60000), {
-          cache: "no-store", credentials: "omit", signal: ctl.signal
-        });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const bruto = await r.text();
-        if (bruto.length > 100000) throw new Error("Feed grande demais.");
-        const feed = JSON.parse(bruto);
-        if (feed?.schema !== 1 || !Array.isArray(feed.ofertas) || feed.ofertas.length > 100) throw new Error("Formato de feed inválido.");
+        const { feed, origem } = await lerRadar(ctl.signal);
         if (!ativo) return;
+        const consulta = " · Consulta: " + horaRadar(Date.now(), true) + " · " + origem;
         if (feed.verificado_em === null && feed.ofertas.length === 0) {
-          setRadarStatus("Radar conectado. Aguardando a primeira rodada de pesquisa.");
+          setRadarStatus("Radar conectado. Aguardando a primeira rodada de pesquisa." + consulta);
           return;
         }
         if (typeof feed.verificado_em !== "string") throw new Error("Data de verificação ausente.");
         const data = Date.parse(feed.verificado_em);
         const idade = Date.now() - data;
         if (!Number.isFinite(data) || idade < -300000 || idade > 90 * 60000) {
-          setRadarStatus("Última rodada antiga ou sem data válida. Nenhuma oferta importada; aguarde a atualização.");
+          setRadarStatus("Última rodada antiga ou sem data válida. Nenhuma oferta importada." + consulta);
           return;
         }
-        const hora = new Date(data).toLocaleString("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+        const hora = horaRadar(data);
         const candidatos: ItemFila[] = [];
         for (const x of feed.ofertas) {
           if (!x || typeof x.titulo !== "string" || !x.titulo.trim() || typeof x.url !== "string" ||
@@ -846,9 +886,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           }
           return novos.length ? [...prev, ...novos] : prev;
         });
-        setRadarStatus(hora + " · " + candidatos.length + " candidatos válidos. A fila recebe apenas produtos ainda não cadastrados.");
-      } catch {
-        if (ativo) setRadarStatus("Radar indisponível. Tente atualizar; a fila atual foi preservada.");
+        setRadarStatus("Rodada: " + hora + " · " + candidatos.length + " candidatos válidos." + consulta + ". A fila recebe apenas produtos ainda não cadastrados.");
+      } catch (e) {
+        if (ativo) setRadarStatus("Radar indisponível às " + horaRadar(Date.now(), true) + ". " + (e instanceof Error ? e.message : "Falha na consulta") + ". A fila atual foi preservada.");
       } finally {
         carregando = false;
         if (ativo) setBuscandoRadar(false);
@@ -974,7 +1014,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         <div className="space-y-2 rounded-[12px] border border-linha p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold text-sm">Radar de ofertas</h3>
-            <button type="button" disabled={buscandoRadar || !pronta} onClick={() => setRadarRefresh(n => n + 1)} className={btn}><RefreshCw className="h-4 w-4" /> {buscandoRadar ? "Consultando" : "Atualizar"}</button>
+            <button type="button" disabled={buscandoRadar || !pronta} onClick={() => setRadarRefresh(n => n + 1)} className={btn}><RefreshCw className={`h-4 w-4 ${buscandoRadar ? "animate-spin" : ""}`} /> {buscandoRadar ? "Consultando" : "Atualizar"}</button>
           </div>
           <p role="status" className="text-xs text-tinta-3">{radarStatus}</p>
           <p className="text-xs text-tinta-3">Novas ofertas entram automaticamente nesta fila enquanto ela estiver aberta. A publicação continua manual.</p>
