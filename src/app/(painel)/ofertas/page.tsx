@@ -734,8 +734,10 @@ type ItemFila = {
   cupom: string;
   link: string;
   publicado: boolean;
+  radarVerificadoEm?: string;
 };
 
+const URL_RADAR = "https://raw.githubusercontent.com/jefferson1S/oferta-na-mao/radar-feed/radar/ofertas.json";
 const CHAVE_FILA = "oferta-na-mao:fila-whatsapp:v1";
 function urlProdutoML(valor: string): boolean {
   try {
@@ -766,6 +768,10 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [selecionado, setSelecionado] = useState("");
   const [conferido, setConferido] = useState(false);
   const [mostrarPublicados, setMostrarPublicados] = useState(false);
+  const [radarStatus, setRadarStatus] = useState("Aguardando leitura do Radar.");
+  const [buscandoRadar, setBuscandoRadar] = useState(false);
+  const [radarRefresh, setRadarRefresh] = useState(0);
+  const [chavesLote, setChavesLote] = useState<string[]>([]);
 
   useEffect(() => {
     try {
@@ -785,6 +791,73 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     try { localStorage.setItem(CHAVE_FILA, JSON.stringify(fila)); }
     catch { setAviso("O navegador não salvou a fila. Mantenha esta página aberta."); }
   }, [fila, pronta]);
+
+  useEffect(() => {
+    if (!aberta || !pronta) return;
+    let ativo = true;
+    let carregando = false;
+    const ctl = new AbortController();
+    async function atualizar() {
+      if (carregando) return;
+      carregando = true;
+      setBuscandoRadar(true);
+      try {
+        const r = await fetch(URL_RADAR + "?v=" + Math.floor(Date.now() / 60000), {
+          cache: "no-store", credentials: "omit", signal: ctl.signal
+        });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const bruto = await r.text();
+        if (bruto.length > 100000) throw new Error("Feed grande demais.");
+        const feed = JSON.parse(bruto);
+        if (feed?.schema !== 1 || !Array.isArray(feed.ofertas) || feed.ofertas.length > 100) throw new Error("Formato de feed inválido.");
+        if (!ativo) return;
+        if (feed.verificado_em === null && feed.ofertas.length === 0) {
+          setRadarStatus("Radar conectado. Aguardando a primeira rodada de pesquisa.");
+          return;
+        }
+        if (typeof feed.verificado_em !== "string") throw new Error("Data de verificação ausente.");
+        const data = Date.parse(feed.verificado_em);
+        const idade = Date.now() - data;
+        if (!Number.isFinite(data) || idade < -300000 || idade > 90 * 60000) {
+          setRadarStatus("Última rodada antiga ou sem data válida. Nenhuma oferta importada; aguarde a atualização.");
+          return;
+        }
+        const hora = new Date(data).toLocaleString("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+        const candidatos: ItemFila[] = [];
+        for (const x of feed.ofertas) {
+          if (!x || typeof x.titulo !== "string" || !x.titulo.trim() || typeof x.url !== "string" ||
+            !urlProdutoML(x.url.trim()) || typeof x.preco !== "string" || !x.preco.trim() ||
+            typeof x.cupom !== "string" || x.link || /https?:\/\/|www\.|meli\.la\//i.test([x.titulo, x.preco, x.cupom].join(" "))) continue;
+          const u = new URL(x.url.trim());
+          // O feed carrega URLs de produto públicas, sem tags de afiliado.
+          if ([...u.searchParams.keys()].some(k => /^(matt_|affiliate|aff_|utm_)/i.test(k)) || /(?:matt_|affiliate)/i.test(u.hash)) continue;
+          candidatos.push({ titulo: x.titulo.trim().slice(0, 200), url: u.href,
+            preco: x.preco.trim().slice(0, 100), cupom: x.cupom.trim().slice(0, 350),
+            link: "", publicado: false, radarVerificadoEm: new Date(data).toISOString() });
+        }
+        setFila(prev => {
+          const vistos = new Set(prev.map(i => chaveProduto(i.url)));
+          const novos: ItemFila[] = [];
+          for (const candidato of candidatos) {
+            const chave = chaveProduto(candidato.url);
+            if (vistos.has(chave) || prev.length + novos.length >= 300) continue;
+            vistos.add(chave);
+            novos.push(candidato);
+          }
+          return novos.length ? [...prev, ...novos] : prev;
+        });
+        setRadarStatus(hora + " · " + candidatos.length + " candidatos válidos. A fila recebe apenas produtos ainda não cadastrados.");
+      } catch {
+        if (ativo) setRadarStatus("Radar indisponível. Tente atualizar; a fila atual foi preservada.");
+      } finally {
+        carregando = false;
+        if (ativo) setBuscandoRadar(false);
+      }
+    }
+    void atualizar();
+    const intervalo = window.setInterval(atualizar, 120000);
+    return () => { ativo = false; ctl.abort(); window.clearInterval(intervalo); };
+  }, [aberta, pronta, radarRefresh]);
 
   function importar() {
     try {
@@ -830,18 +903,24 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
       setConfirmarImportados(false);
       setLinksLote("");
       setConfirmadoLote(false);
+      setChavesLote([]);
       if (primeiro) { setSelecionado(primeiro); setConferido(false); }
       setAviso(novos + " produtos adicionados; " + vinculados + " links vinculados; " + repetidos + " repetidos ignorados.");
     } catch (e) { setAviso(e instanceof Error ? e.message : "Lista inválida."); }
   }
-  const pendentesSemLink = fila.filter(i => !i.publicado && !linkOficialFila(i.link)).slice(0, 30);
+  const todosSemLink = fila.filter(i => !i.publicado && !linkOficialFila(i.link));
+  const pendentesSemLink = chavesLote.length
+    ? chavesLote.map(chave => todosSemLink.find(i => chaveProduto(i.url) === chave)).filter((i): i is ItemFila => !!i)
+    : todosSemLink.slice(0, 30);
   const retornoLote = linksLote.trim().split(/\s+/).filter(Boolean);
-  const loteValido = pendentesSemLink.length > 0 && retornoLote.length === pendentesSemLink.length &&
+  const loteValido = pendentesSemLink.length > 0 && (!chavesLote.length || chavesLote.length === pendentesSemLink.length) && retornoLote.length === pendentesSemLink.length &&
     retornoLote.every(linkOficialFila) && new Set(retornoLote).size === retornoLote.length &&
     !retornoLote.some(link => fila.some(i => i.link.trim() === link));
   async function copiarURLs() {
     try {
       await navigator.clipboard.writeText(pendentesSemLink.map(i => i.url).join("\n"));
+      setChavesLote(pendentesSemLink.map(i => chaveProduto(i.url)));
+      setConfirmadoLote(false);
       setAviso("URLs copiadas. Cole no gerador oficial, uma por linha.");
     } catch { setAviso("Não foi possível copiar. Selecione as URLs abaixo manualmente."); }
   }
@@ -854,6 +933,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     setConferido(false);
     setLinksLote("");
     setConfirmadoLote(false);
+    setChavesLote([]);
     setAviso(retornoLote.length + " links vinculados. Confira o produto e o preço antes de compartilhar.");
   }
   const item = fila.find(i => chaveProduto(i.url) === selecionado);
@@ -891,8 +971,17 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     <Gaveta aberta={aberta} aoFechar={aoFechar} sobrelinha="OFERTA NA MÃO" titulo="Fila WhatsApp"
       subtitulo="Importe ofertas e vincule seus links oficiais em lote. Revise e compartilhe cada mensagem. Nenhuma publicação automática.">
       <div className="space-y-4">
+        <div className="space-y-2 rounded-[12px] border border-linha p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold text-sm">Radar de ofertas</h3>
+            <button type="button" disabled={buscandoRadar || !pronta} onClick={() => setRadarRefresh(n => n + 1)} className={btn}><RefreshCw className="h-4 w-4" /> {buscandoRadar ? "Consultando" : "Atualizar"}</button>
+          </div>
+          <p role="status" className="text-xs text-tinta-3">{radarStatus}</p>
+          <p className="text-xs text-tinta-3">Novas ofertas entram automaticamente nesta fila enquanto ela estiver aberta. A publicação continua manual.</p>
+          {fila.length >= 300 && <p className="text-xs text-alerta">Fila no limite de 300 produtos; remova itens antigos para receber novidades.</p>}
+        </div>
         <div className="rounded-[12px] border border-linha p-3">
-          <label className="block text-sm font-semibold" htmlFor="lote-fila">Importar lista do Radar</label>
+          <label className="block text-sm font-semibold" htmlFor="lote-fila">Importação manual (opcional)</label>
           <textarea id="lote-fila" className="campo mt-2 resize-y" rows={3} value={lote} onChange={e => { setLote(e.target.value); setConfirmarImportados(false); }} placeholder='Cole o JSON do Radar: [{"titulo":"...","url":"https://www.mercadolivre.com.br/...","preco":"R$ ...","cupom":""}]' />
           {/"link"\s*:/.test(lote) && <label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmarImportados} onChange={e => setConfirmarImportados(e.target.checked)} /> Confirmei que os links meli.la do JSON foram gerados na minha conta e correspondem a cada produto.</label>}
           <button type="button" disabled={!pronta || !lote.trim()} onClick={importar} className={btn + " mt-2 w-full"}>Importar ofertas</button>
@@ -901,6 +990,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         {pendentesSemLink.length > 0 && (
           <div className="space-y-2 rounded-[12px] border border-linha p-3">
             <h3 className="font-semibold text-sm">Gerar links em lote · {pendentesSemLink.length} produtos</h3>
+            {chavesLote.length > 0 && <><p className="text-xs text-tinta-3">Lote fixado na ordem copiada; novidades ficam para o próximo.</p><button type="button" onClick={() => { setChavesLote([]); setLinksLote(""); setConfirmadoLote(false); }} className={btn + " w-full"}>Cancelar lote atual</button></>}
             <button type="button" onClick={copiarURLs} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar URLs dos produtos</button>
             <details className="text-xs"><summary>Ver URLs na ordem de envio</summary><textarea readOnly rows={3} className="campo mt-1" value={pendentesSemLink.map(i => i.url).join("\n")} /></details>
             <a href="https://www.mercadolivre.com.br/afiliados/linkbuilder" target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir gerador oficial do Mercado Livre</a>
@@ -930,7 +1020,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
         {item && (
           <div className="space-y-3 rounded-[12px] border border-linha bg-superficie p-3">
             <a href={item.url} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir anúncio no Mercado Livre</a>
-            <p className="text-xs text-tinta-3">Confira o preço e gere o link de afiliado pelo Mercado Livre. Volte aqui e cole o endereço curto, sem modificar.</p>
+            {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">Preço informado pelo Radar em {new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
+            <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
             <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (opcional)" /></label>
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
@@ -948,7 +1039,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
                 }} className={btn + " w-full"}><Check className="h-4 w-4" /> Já publiquei — próxima oferta</button>
               </>
             )}
-            <button type="button" onClick={() => { if (window.confirm("Remover esta oferta da fila?")) { setFila(prev => prev.filter(i => chaveProduto(i.url) !== selecionado)); setSelecionado(""); setConferido(false); setConfirmadoLote(false); setLinksLote(""); } }} className={btn + " w-full text-erro"}>Remover da fila</button>
+            <button type="button" onClick={() => { if (window.confirm("Remover esta oferta da fila?")) { setFila(prev => prev.filter(i => chaveProduto(i.url) !== selecionado)); setSelecionado(""); setConferido(false); setConfirmadoLote(false); setLinksLote(""); setChavesLote([]); } }} className={btn + " w-full text-erro"}>Remover da fila</button>
           </div>
         )}
       </div>
