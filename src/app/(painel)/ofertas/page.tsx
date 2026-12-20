@@ -784,6 +784,11 @@ async function lerRadar(signal: AbortSignal) {
   throw new Error(falha);
 }
 const CHAVE_FILA = "oferta-na-mao:fila-whatsapp:v1";
+const CHAVE_LOTE = "oferta-na-mao:lote-whatsapp:v1";
+const CANAL_OFERTAS = "https://whatsapp.com/channel/0029Vb9comLBlHpk7uvfQe3r";
+function extrairLinksLote(texto: string): string[] {
+  return texto.match(/https:\/\/meli\.la\/[A-Za-z0-9]+(?=$|[\s<>()\[\]{}.,;!\'"•])/g) || [];
+}
 function urlProdutoML(valor: string): boolean {
   try {
     const u = new URL(valor);
@@ -829,6 +834,13 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           typeof i.publicado === "boolean"));
       }
     } catch { setAviso("Não foi possível ler a fila salva neste navegador."); }
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE_LOTE) || "null");
+      if (salvo && Array.isArray(salvo.chaves) && salvo.chaves.length <= 30 && salvo.chaves.every((x: unknown) => typeof x === "string") && new Set(salvo.chaves).size === salvo.chaves.length) {
+        setChavesLote(salvo.chaves);
+        if (typeof salvo.links === "string") setLinksLote(salvo.links.slice(0, 60000));
+      }
+    } catch { /* A fila original permanece preservada. */ }
     setPronta(true);
   }, []);
   useEffect(() => {
@@ -836,6 +848,12 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     try { localStorage.setItem(CHAVE_FILA, JSON.stringify(fila)); }
     catch { setAviso("O navegador não salvou a fila. Mantenha esta página aberta."); }
   }, [fila, pronta]);
+  useEffect(() => {
+    if (!pronta) return;
+    try {
+      localStorage.setItem(CHAVE_LOTE, JSON.stringify({ chaves: chavesLote, links: linksLote }));
+    } catch { /* A fila continua disponível nesta página. */ }
+  }, [pronta, chavesLote, linksLote]);
 
   useEffect(() => {
     if (!aberta || !pronta) return;
@@ -952,17 +970,28 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const pendentesSemLink = chavesLote.length
     ? chavesLote.map(chave => todosSemLink.find(i => chaveProduto(i.url) === chave)).filter((i): i is ItemFila => !!i)
     : todosSemLink.slice(0, 30);
-  const retornoLote = linksLote.trim().split(/\s+/).filter(Boolean);
+  const retornoLote = extrairLinksLote(linksLote);
   const loteValido = pendentesSemLink.length > 0 && (!chavesLote.length || chavesLote.length === pendentesSemLink.length) && retornoLote.length === pendentesSemLink.length &&
     retornoLote.every(linkOficialFila) && new Set(retornoLote).size === retornoLote.length &&
     !retornoLote.some(link => fila.some(i => i.link.trim() === link));
   async function copiarURLs() {
     try {
       await navigator.clipboard.writeText(pendentesSemLink.map(i => i.url).join("\n"));
-      setChavesLote(pendentesSemLink.map(i => chaveProduto(i.url)));
+      const chaves = pendentesSemLink.map(i => chaveProduto(i.url));
+      setChavesLote(chaves);
+      setLinksLote("");
       setConfirmadoLote(false);
+      try { localStorage.setItem(CHAVE_LOTE, JSON.stringify({ chaves, links: "" })); } catch { /* O lote permanece em memória. */ }
       setAviso("URLs copiadas. Cole no gerador oficial, uma por linha.");
     } catch { setAviso("Não foi possível copiar. Selecione as URLs abaixo manualmente."); }
+  }
+  async function colarLinks() {
+    try {
+      const texto = await navigator.clipboard.readText();
+      setLinksLote(texto.slice(0, 60000));
+      setConfirmadoLote(false);
+      if (!extrairLinksLote(texto).length) setAviso("Não encontrei links oficiais meli.la na área de transferência.");
+    } catch { setAviso("Use o campo de links abaixo e cole pelo teclado do celular."); }
   }
   function vincularLote() {
     if (!loteValido || !confirmadoLote) return;
@@ -1020,13 +1049,15 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           <p className="text-xs text-tinta-3">Novas ofertas entram automaticamente nesta fila enquanto ela estiver aberta. A publicação continua manual.</p>
           {fila.length >= 300 && <p className="text-xs text-alerta">Fila no limite de 300 produtos; remova itens antigos para receber novidades.</p>}
         </div>
-        <div className="rounded-[12px] border border-linha p-3">
-          <label className="block text-sm font-semibold" htmlFor="lote-fila">Importação manual (opcional)</label>
+        <details className="rounded-[12px] border border-linha p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Importação manual (opcional)</summary>
+          <label className="sr-only" htmlFor="lote-fila">Importar JSON do Radar</label>
           <textarea id="lote-fila" className="campo mt-2 resize-y" rows={3} value={lote} onChange={e => { setLote(e.target.value); setConfirmarImportados(false); }} placeholder='Cole o JSON do Radar: [{"titulo":"...","url":"https://www.mercadolivre.com.br/...","preco":"R$ ...","cupom":""}]' />
           {/"link"\s*:/.test(lote) && <label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmarImportados} onChange={e => setConfirmarImportados(e.target.checked)} /> Confirmei que os links meli.la do JSON foram gerados na minha conta e correspondem a cada produto.</label>}
           <button type="button" disabled={!pronta || !lote.trim()} onClick={importar} className={btn + " mt-2 w-full"}>Importar ofertas</button>
           <p className="mt-2 text-xs text-tinta-3">Fila salva apenas neste navegador. Não apague os dados do site se quiser mantê-la.</p>
-        </div>
+        </details>
+        {chavesLote.length > 0 && chavesLote.length !== pendentesSemLink.length && <div className="rounded-[12px] border border-linha p-3 space-y-2"><p className="text-xs text-alerta">O lote salvo mudou. Cancele-o e copie o novo lote para não vincular links ao produto errado.</p><button type="button" className={btn + " w-full"} onClick={() => { setChavesLote([]); setLinksLote(""); setConfirmadoLote(false); }}>Cancelar lote salvo</button></div>}
         {pendentesSemLink.length > 0 && (
           <div className="space-y-2 rounded-[12px] border border-linha p-3">
             <h3 className="font-semibold text-sm">Gerar links em lote · {pendentesSemLink.length} produtos</h3>
@@ -1034,8 +1065,9 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             <button type="button" onClick={copiarURLs} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar URLs dos produtos</button>
             <details className="text-xs"><summary>Ver URLs na ordem de envio</summary><textarea readOnly rows={3} className="campo mt-1" value={pendentesSemLink.map(i => i.url).join("\n")} /></details>
             <a href="https://www.mercadolivre.com.br/afiliados/linkbuilder" target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir gerador oficial do Mercado Livre</a>
-            <label htmlFor="retorno-links" className="block text-xs">Cole os links oficiais retornados, um por linha, na mesma ordem.</label>
-            <textarea id="retorno-links" className="campo resize-y" rows={3} value={linksLote} onChange={e => { setLinksLote(e.target.value); setConfirmadoLote(false); }} placeholder="https://meli.la/..." />
+            <label htmlFor="retorno-links" className="block text-xs">Cole a lista retornada pelo gerador, mesmo com títulos e outros textos. Os links oficiais serão extraídos na ordem em que aparecem.</label>
+            <button type="button" onClick={colarLinks} className={btn + " w-full"}><Copy className="h-4 w-4" /> Colar links da área de transferência</button>
+            <textarea id="retorno-links" className="campo resize-y" rows={3} value={linksLote} onChange={e => { setLinksLote(e.target.value.slice(0, 60000)); setConfirmadoLote(false); }} placeholder="https://meli.la/..." />
             {linksLote.trim() && !loteValido && <p className="text-xs text-alerta">São necessários {pendentesSemLink.length} links meli.la válidos, distintos e ainda não usados. Recebidos: {retornoLote.length}.</p>}
             {loteValido && <>
               <ol className="space-y-2 text-xs">{pendentesSemLink.map((i, n) => <li key={chaveProduto(i.url)} className="break-words"><strong>{n + 1}. {i.titulo}</strong><br /><a className="underline" href={retornoLote[n]} target="_blank" rel="noopener noreferrer">{retornoLote[n]}</a></li>)}</ol>
@@ -1072,6 +1104,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
               <>
                 <button type="button" disabled={!podeCompartilhar} onClick={compartilhar} className={btn + " w-full bg-acao text-acao-texto"}><Share2 className="h-4 w-4" /> Compartilhar no WhatsApp</button>
                 <button type="button" disabled={!podeCompartilhar} onClick={copiar} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar mensagem</button>
+                <a href={CANAL_OFERTAS} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir canal Oferta Na Mão</a>
                 <button type="button" disabled={!podeCompartilhar} onClick={() => {
                   const proximo = fila.find(i => !i.publicado && chaveProduto(i.url) !== selecionado);
                   editar({ publicado: true }); setSelecionado(proximo ? chaveProduto(proximo.url) : "");
