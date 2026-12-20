@@ -1,5 +1,24 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-20T18:57:53.785112Z",
-  "ofertas": []
+  "verificado_em": "2026-12-20T19:24:57.558Z",
+  "ofertas": [
+    {
+      "titulo": "Kit 50 cabides de veludo antideslizantes Kontuz – cinza",
+      "url": "https://www.mercadolivre.com.br/kit-cabides-veludo-de-roupa-antideslizante-slim-adulto-50-un/p/MLB25860165",
+      "preco": "R$ 74,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Escorredor de louças suspenso Zelvi 65 cm – preto",
+      "url": "https://www.mercadolivre.com.br/escorredor-de-loucas-suspenso-65cm-preto-zelvi-para-pratos-copos-talheres-organizador-pia-cozinha-com-armario-em-aco/p/MLB55052720",
+      "preco": "R$ 139,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Lustre pendente LED dourado redondo 127/220 V",
+      "url": "https://www.mercadolivre.com.br/lustre-pendente-moderna-ledluminaria-dourado-redondo-sala/up/MLBU3389318166",
+      "preco": "R$ 74,89",
+      "cupom": ""
+    }
+  ]
 }
