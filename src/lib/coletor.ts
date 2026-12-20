@@ -148,6 +148,42 @@ export function jaExisteRecente(
   return false;
 }
 
+// Aproveita a oferta já cadastrada, sem duplicá-la nem transformar uma nova leitura
+// de um post velho em uma nova confirmação de preço/estoque.
+function atualizarObservacaoML(
+  fonte: Fonte, marca: Marca, url: string, data: string,
+  nova: { titulo: string; preco: number; precoAntigo: number | null; descontoPct: number | null; cupom: string; texto: string }
+): boolean {
+  const momento = Date.parse(data);
+  if (!Number.isFinite(momento) || momento > Date.now() || !Number.isFinite(nova.preco) || nova.preco <= 0) return false;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || u.username || u.password || u.port ||
+        !["mercadolivre.com.br", "www.mercadolivre.com.br", "produto.mercadolivre.com.br"].includes(u.hostname) ||
+        !/(?:\/(?:p|up)\/MLB[A-Z]?\d+|\/MLB-\d+)/i.test(u.pathname)) return false;
+  } catch { return false; }
+  const db = getDb();
+  // Correspondência exata: mesma fonte, marca e URL/variação. Não use título como identidade.
+  const anterior = db.prepare(`SELECT id, hash_dedup, preco, cupom, criado_em FROM ofertas
+    WHERE url_original = ? AND fonte_id = ? AND marca_id = ? AND loja = 'mercadolivre'
+    AND status = 'nova' AND exemplo = 0 ORDER BY criado_em DESC LIMIT 1`)
+    .get(url, fonte.id, marca.id) as { id: string; hash_dedup: string; preco: number; cupom: string; criado_em: string } | undefined;
+  if (!anterior || !Number.isFinite(Date.parse(anterior.criado_em)) ||
+      momento <= Date.parse(anterior.criado_em)) return false;
+  const cupom = nova.cupom.trim().toUpperCase();
+  const mudouPreco = Math.round(anterior.preco * 100) !== Math.round(nova.preco * 100);
+  if (!mudouPreco && cupom === anterior.cupom.trim().toUpperCase()) return false;
+  // Não altere o link, a marca, a foto, os cliques ou o status da oferta original.
+  const alterada = db.prepare(`UPDATE ofertas SET titulo = ?, preco = ?, preco_antigo = ?,
+    desconto_pct = ?, cupom = ?, texto_original = ?, criado_em = ? WHERE id = ? AND status = 'nova'`)
+    .run(nova.titulo.slice(0, 140), nova.preco, nova.precoAntigo, nova.descontoPct, cupom,
+      nova.texto.slice(0, 2000), new Date(momento).toISOString(), anterior.id);
+  if (!alterada.changes) return false;
+  if (mudouPreco) registrarPrecoHistorico(anterior.hash_dedup, nova.preco);
+  if (cupom) registrarCupomAutomatico(cupom, "mercadolivre", nova.titulo);
+  return true;
+}
+
 function reservarDedup(hashDedup: string, titulo?: string): () => void {
   const chaves = [hashDedup];
   if (titulo) {
@@ -758,7 +794,13 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
         continue;
       }
       if (jaExisteRecente(oferta.hash_dedup, oferta.titulo, oferta.url_original)) {
-        res.duplicadas++;
+        const atualizada = oferta.loja === "mercadolivre" && atualizarObservacaoML(
+          fonte, marca, oferta.url_original, post.data || "",
+          { titulo: oferta.titulo, preco: oferta.preco, precoAntigo: oferta.preco_antigo,
+            descontoPct: oferta.desconto_pct, cupom: oferta.cupom, texto: post.texto }
+        );
+        if (atualizada) res.novas++;
+        else res.duplicadas++;
         continue;
       }
       const liberar = reservarDedup(oferta.hash_dedup, oferta.titulo);
@@ -945,7 +987,11 @@ async function coletarFonteRssInterna(fonte: Fonte): Promise<ResultadoColeta> {
       const hashDedup = extrairHashDedup(urlExpandida, titulo);
 
       if (jaExisteRecente(hashDedup, titulo, urlExpandida)) {
-        res.duplicadas++;
+        // Atom informa "updated"; RSS pode republicar com uma pubDate nova.
+        const dataOrigem = extrairTagXml(bloco, "updated") || extrairTagXml(bloco, "pubDate");
+        if (atualizarObservacaoML(fonte, marca, urlExpandida, dataOrigem,
+          { titulo, preco, precoAntigo, descontoPct, cupom, texto: textoCombinado })) res.novas++;
+        else res.duplicadas++;
         continue;
       }
       const liberarRss = reservarDedup(hashDedup, titulo);
@@ -959,7 +1005,7 @@ async function coletarFonteRssInterna(fonte: Fonte): Promise<ResultadoColeta> {
       }
       const lojaFinal = conv.loja;
 
-      const pubDate = extrairTagXml(bloco, "pubDate") || extrairTagXml(bloco, "updated");
+      const pubDate = extrairTagXml(bloco, "updated") || extrairTagXml(bloco, "pubDate");
       const criadoEm =
         pubDate && !Number.isNaN(Date.parse(pubDate))
           ? new Date(pubDate).toISOString()
