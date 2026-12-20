@@ -803,7 +803,33 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
   }
 }
 
+// Um único controle de ritmo para todos os chamadores (piloto, coleta manual e coletor 20s).
+// O relógio chama o motor; cada fonte só é consultada no intervalo configurado.
+const coletandoPorFonte = new Set<string>();
+const tentativaPorFonte = new Map<string, number>();
 export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
+  const vazio: ResultadoColeta = { fonte_id: fonte.id, fonte_nome: fonte.nome, lidas: 0, novas: 0, duplicadas: 0, filtradas: 0 };
+  if (fonte.ativa !== 1) return { ...vazio, erro: "Fonte desativada." };
+  if (coletandoPorFonte.has(fonte.id)) return vazio;
+  const minutos = Number(fonte.intervalo_min);
+  const intervalo = Math.max(60_000, (Number.isFinite(minutos) && minutos > 0 ? minutos : 1) * 60_000);
+  const ultima = Math.max(tentativaPorFonte.get(fonte.id) || 0, Date.parse(fonte.ultima_coleta || "") || 0);
+  if (Date.now() - ultima < intervalo) return vazio;
+  coletandoPorFonte.add(fonte.id);
+  tentativaPorFonte.set(fonte.id, Date.now());
+  try {
+    const res = await coletarFonteRssInterna(fonte);
+    // Em caso de bloqueio não insistir no próximo tick.
+    if (res.erro && /\b(?:403|429)\b|bloquead/i.test(res.erro)) {
+      tentativaPorFonte.set(fonte.id, Date.now() + Math.max(0, 15 * 60_000 - intervalo));
+    }
+    return res;
+  } finally {
+    coletandoPorFonte.delete(fonte.id);
+  }
+}
+
+async function coletarFonteRssInterna(fonte: Fonte): Promise<ResultadoColeta> {
   const db = getDb();
   const res: ResultadoColeta = {
     fonte_id: fonte.id,
