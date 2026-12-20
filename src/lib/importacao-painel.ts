@@ -76,3 +76,23 @@ export function lerImportacaoPainel(texto: string, lerPreco: LerPreco): EntradaP
   }
   return resultado;
 }
+
+// A importação não verifica a campanha. Só permite redescobrir oportunidades
+// quando o conteúdo traz uma melhoria explícita; ainda exige revisão humana.
+export function reabrirOfertaPainel(
+  anterior: Pick<EntradaPainel, "preco" | "cupom">,
+  novo: Pick<EntradaPainel, "preco" | "cupom">,
+): boolean {
+  const centavos = (s: string) => {
+    const m = s.trim().match(/^R\$\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})$/i);
+    if (!m) return null;
+    const n = Number(m[1].replace(/\./g, "")) * 100 + Number(m[2]);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  };
+  const antigo = centavos(anterior.preco), atual = centavos(novo.preco);
+  if (antigo !== null && atual !== null && atual < antigo) return true;
+  // Não confunda mudança de condição, validade ou texto promocional com novo código.
+  const code = novo.cupom.match(/^(?:cupom|c[oó]digo do cupom)\s*:\s*([A-Z0-9][A-Z0-9_-]{3,31})\s*$/im)?.[1]?.toUpperCase();
+  if (!code || /^(?:CUPOM|EXCLUSIVO|DESCONTO|ATIVO|AUTOMATICO|ATIVAR|NENHUM|INDISPONIVEL)$/.test(code)) return false;
+  return !anterior.cupom.toUpperCase().split(/[^A-Z0-9_-]+/).includes(code);
+}
