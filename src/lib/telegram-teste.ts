@@ -58,7 +58,7 @@ export async function descobrirCanaisTelegram(token: string, requisitar: Fetcher
   const result = await apiTelegram(token, "getUpdates", { timeout: 0, limit: 100 }, requisitar);
   return canaisTelegramDosUpdates(result);
 }
-export async function enviarTesteTelegramPrivado(token: string, destino: string, requisitar: Fetcher = fetch): Promise<Canal> {
+async function verificarCanalPrivado(token: string, destino: string, requisitar: Fetcher): Promise<Canal> {
   const id = idCanal(destino);
   if (!TOKEN_TELEGRAM.test(token) || !id) throw new ErroTelegramTeste("Informe o token e selecione um canal privado identificado.");
   const bot = obj(await apiTelegram(token, "getMe", {}, requisitar));
@@ -68,10 +68,51 @@ export async function enviarTesteTelegramPrivado(token: string, destino: string,
   const membro = obj(await apiTelegram(token, "getChatMember", { chat_id: id, user_id: bot.id }, requisitar));
   if (membro.status !== "administrator" || membro.can_post_messages !== true)
     throw new ErroTelegramTeste("Adicione o bot como administrador com permissão de publicar mensagens.");
+  return canal;
+}
+export async function enviarTesteTelegramPrivado(token: string, destino: string, requisitar: Fetcher = fetch): Promise<Canal> {
+  const canal = await verificarCanalPrivado(token, destino, requisitar);
   // A ação explícita do operador envia apenas o texto fixo, não uma oferta real.
   await apiTelegram(token, "sendMessage", {
-    chat_id: id, text: "✅ Oferta Na Mão — teste de conexão com o Telegram. Nenhuma oferta publicada.",
+    chat_id: canal.id, text: "✅ Oferta Na Mão — teste de conexão com o Telegram. Nenhuma oferta publicada.",
     disable_notification: true,
   }, requisitar);
+  return canal;
+}
+
+export type OfertaTelegramTeste = { titulo: string; preco: string; cupom: string; link: string; conferidoEm: number; modo: "normal" | "evento" };
+export function validarOfertaTelegramTeste(valor: unknown, agora: number): OfertaTelegramTeste {
+  const o = obj(valor);
+  const campos = ["titulo", "preco", "cupom", "link"] as const;
+  if (campos.some(c => typeof o[c] !== "string") || (o.modo !== "normal" && o.modo !== "evento") || typeof o.conferidoEm !== "number")
+    throw new ErroTelegramTeste("Confira os dados da oferta.");
+  const { titulo, preco, cupom, link } = Object.fromEntries(campos.map(c => [c, (o[c] as string).trim()])) as Pick<OfertaTelegramTeste, typeof campos[number]>;
+  if (!titulo || titulo.length > 300 || cupom.length > 500 || /https?:\/\/|www\.|meli\.la\//i.test([titulo, preco, cupom].join(" ")) ||
+    !/^R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/.test(preco) || preco.length > 25 ||
+    Number(preco.replace(/[^\d]/g, "")) <= 0 || !/^https:\/\/meli\.la\/[A-Za-z0-9]{1,80}$/.test(link))
+    throw new ErroTelegramTeste("Informe título, preço em reais e link oficial curto, sem outros links.");
+  const prazo = o.modo === "evento" ? 30_000 : /rel[aâ]mpago|flash\s*sale/i.test(titulo + " " + cupom) ? 60_000 : cupom ? 120_000 : 600_000;
+  if (!Number.isFinite(o.conferidoEm) || o.conferidoEm <= 0 || agora < o.conferidoEm || agora - o.conferidoEm >= prazo)
+    throw new ErroTelegramTeste("Conferência vencida. Confira a oferta novamente.");
+  return { titulo, preco, cupom, link, conferidoEm: o.conferidoEm, modo: o.modo };
+}
+export async function enviarOfertaTesteTelegramPrivado(token: string, destino: string, valor: unknown, requisitar: Fetcher = fetch, relogio = Date.now, antesDoEnvio: (oferta: OfertaTelegramTeste) => void = () => {}): Promise<Canal> {
+  validarOfertaTelegramTeste(valor, relogio());
+  const canal = await verificarCanalPrivado(token, destino, requisitar);
+  const o = validarOfertaTelegramTeste(valor, relogio());
+  antesDoEnvio(o);
+  const mensagem = [
+    "🧪 TESTE PRIVADO — Oferta Na Mão (não divulgar)",
+    o.titulo, "💰 " + o.preco, ...(o.cupom ? ["🏷️ " + o.cupom] : []),
+    "Loja: Mercado Livre", "Pegar oferta: " + o.link, "",
+    "Publicidade / link de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração."
+  ].join("\n");
+  try {
+    await apiTelegram(token, "sendMessage", {
+      chat_id: canal.id, text: mensagem, disable_notification: true, disable_web_page_preview: false,
+    }, requisitar);
+  } catch {
+    throw new ErroTelegramTeste("Envio sem confirmação. Confira o canal antes de tentar novamente; não faremos reenvio automático.");
+  }
   return canal;
 }

@@ -915,6 +915,27 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [conferidoAssinatura, setConferidoAssinatura] = useState("");
   const [conferidoEm, setConferidoEm] = useState(0);
   const [entregaAssinatura, setEntregaAssinatura] = useState("");
+  const [canaisTeste, setCanaisTeste] = useState<{ id: string; nome: string; destino: string }[]>([]);
+  const [canalTeste, setCanalTeste] = useState("");
+  const [enviandoTeste, setEnviandoTeste] = useState(false);
+  const [resultadoTeste, setResultadoTeste] = useState("");
+  useEffect(() => {
+    if (!aberta) return;
+    let ativo = true;
+    setResultadoTeste("");
+    fetch("/api/conexoes", { cache: "no-store" }).then(r => {
+      if (!r.ok) throw new Error();
+      return r.json();
+    }).then(d => {
+      if (!ativo) return;
+      const cs = (Array.isArray(d.conexoes) ? d.conexoes : []).filter((c: { tipo: string; ativa: number; destino: string }) =>
+        c.tipo === "telegram" && c.ativa === 1 && /^-100\d{5,16}$/.test(c.destino))
+        .map((c: { id: string; nome: string; destino: string }) => ({ id: c.id, nome: c.nome, destino: c.destino }));
+      setCanaisTeste(cs);
+      setCanalTeste(cs.length === 1 ? cs[0].id : "");
+    }).catch(() => { if (ativo) { setCanaisTeste([]); setCanalTeste(""); setResultadoTeste("Não foi possível listar conexões Telegram."); } });
+    return () => { ativo = false; };
+  }, [aberta]);
   const [modoRadar, setModoRadar] = useState<ModoRadar>("normal");
   const [agora, setAgora] = useState(Date.now);
   useEffect(() => {
@@ -1289,6 +1310,25 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
     try { await navigator.share({ text: mensagem }); setEntregaAssinatura(assinaturaItem); setAviso("Confirme no WhatsApp. Marque como publicado só depois de conferir o canal."); }
     catch (e) { if (!(e instanceof Error && e.name === "AbortError")) setAviso("Compartilhamento indisponível. Use Copiar mensagem."); }
   }
+  async function enviarTeste() {
+    const canal = canaisTeste.find(c => c.id === canalTeste);
+    if (!item || !canal || enviandoTeste || !podeEntregarAgora()) { setResultadoTeste("Confira novamente a oferta e selecione o canal privado."); return; }
+    if (!window.confirm("Enviar somente ao canal de teste " + canal.nome + "? Nenhuma publicação no WhatsApp será registrada.")) return;
+    if (!podeEntregarAgora()) { setResultadoTeste("Conferência vencida. Confira novamente."); return; }
+    setEnviandoTeste(true);
+    setResultadoTeste("Verificando canal privado e enviando...");
+    try {
+      const r = await fetch("/api/conexoes/telegram-oferta-teste", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmado: true, conexaoId: canal.id, destino: canal.destino,
+          oferta: { titulo: item.titulo, preco: item.preco, cupom: item.cupom, link: item.link, conferidoEm, modo: modoRadar } }),
+      });
+      const d = await r.json();
+      setResultadoTeste(r.ok && d.ok ? "Teste enviado a " + d.canal.titulo + ". A oferta continua pendente na fila." :
+        d.erro || "Envio não confirmado. Confira o Telegram antes de repetir.");
+    } catch { setResultadoTeste("Envio não confirmado. Confira o Telegram antes de repetir."); }
+    finally { setEnviandoTeste(false); }
+  }
   const publicados = fila.filter(i => i.publicado).length;
   const btn = "inline-flex min-h-10 items-center justify-center gap-2 rounded-[10px] border border-linha-forte px-3 py-2 text-sm font-semibold text-tinta disabled:opacity-40";
   return (
@@ -1390,6 +1430,18 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
               <>
                 <button type="button" disabled={!podeCompartilhar} onClick={compartilhar} className={btn + " w-full bg-acao text-acao-texto"}><Share2 className="h-4 w-4" /> Compartilhar no WhatsApp</button>
                 <button type="button" disabled={!podeCompartilhar} onClick={copiar} className={btn + " w-full"}><Copy className="h-4 w-4" /> Copiar mensagem</button>
+                <div className="space-y-2 rounded-[12px] border border-linha p-3">
+                  <h3 className="font-semibold text-sm">Telegram — teste privado</h3>
+                  <p className="text-xs text-tinta-3">Usa sua conexão salva. Não marca a oferta como publicada nem liga a automação.</p>
+                  <label className="block text-xs">Canal de teste
+                    <select className="campo mt-1" value={canalTeste} onChange={e => { setCanalTeste(e.target.value); setResultadoTeste(""); }} disabled={enviandoTeste}>
+                      <option value="">Selecione um canal Telegram</option>
+                      {canaisTeste.map(c => <option key={c.id} value={c.id}>{c.nome} ({c.destino})</option>)}
+                    </select>
+                  </label>
+                  <button type="button" disabled={!podeCompartilhar || !canalTeste || enviandoTeste} onClick={enviarTeste} className={btn + " w-full"}>{enviandoTeste ? "Enviando..." : "Enviar produto ao Telegram de teste"}</button>
+                  {resultadoTeste && <p role="status" className="text-xs break-words">{resultadoTeste}</p>}
+                </div>
                 <a href={CANAL_OFERTAS} target="_blank" rel="noopener noreferrer" className={btn + " w-full"}><ExternalLink className="h-4 w-4" /> Abrir canal Oferta Na Mão</a>
                 <button type="button" disabled={!podeRegistrarPublicacao} onClick={() => {
                   if (!podeRegistrarPublicacao) return;
