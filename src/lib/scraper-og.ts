@@ -240,12 +240,9 @@ export function registrarCupomAutomatico(
     .prepare("SELECT id FROM cupons WHERE codigo = ? AND loja = ? LIMIT 1")
     .get(limpo, loja) as { id: string } | undefined;
 
-  if (existe) {
-    db.prepare("UPDATE cupons SET status = 'ativo', reportes_expirado = 0 WHERE id = ?").run(
-      existe.id
-    );
-    return;
-  }
+  // Repetir um código em uma fonte não comprova que ele voltou a funcionar.
+  // Preserve expiração, reportes e condições já registrados pelo operador.
+  if (existe) return;
 
   db.prepare(`
     INSERT INTO cupons (id, codigo, loja, descricao, valor_minimo, status, reportes_expirado, validade, criado_em)
