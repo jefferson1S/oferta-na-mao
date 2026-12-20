@@ -21,7 +21,7 @@ export function limiteCupom(validade: string): number | null {
   return Number.isFinite(data) ? data : null;
 }
 
-export function cupomRegistrado(texto: string, registros: CupomRadar[]): CupomRadar | undefined {
+export function cupomRegistrado(texto: string, registros: CupomRadar[], agora = Date.now()): CupomRadar | undefined {
   // Só códigos já explicitamente presentes na oferta. Não aplique cupom "da loja"
   // a todos os produtos sem regras verificadas de elegibilidade.
   const tokens = new Set(texto.toUpperCase().match(/[A-Z0-9_-]+/g) || []);
@@ -29,7 +29,7 @@ export function cupomRegistrado(texto: string, registros: CupomRadar[]): CupomRa
     c.loja.toLowerCase().replace(/\s+/g, "") === "mercadolivre" &&
     c.codigo.length >= 3 && tokens.has(c.codigo.trim().toUpperCase()));
   // Se houver mais de um código na mensagem, exponha primeiro o que já consta como expirado.
-  return candidatos.sort((a, b) => Number(b.status === "expirado") - Number(a.status === "expirado") ||
+  return candidatos.sort((a, b) => Number(cupomBloqueado(b, agora)) - Number(cupomBloqueado(a, agora)) ||
     (Date.parse(b.criado_em) || 0) - (Date.parse(a.criado_em) || 0))[0];
 }
 
