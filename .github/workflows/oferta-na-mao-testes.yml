@@ -1,0 +1,25 @@
+name: Testes Oferta na Mao
+on:
+  push:
+    branches: [preparacao-mvp]
+    paths:
+      - 'public/oferta-na-mao-lote.html'
+      - 'scripts/oferta-na-mao-lote.mjs'
+      - 'tests/oferta-na-mao.test.mjs'
+      - '.github/workflows/oferta-na-mao-testes.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testes isolados sem credenciais
+        run: node --test tests/oferta-na-mao.test.mjs
