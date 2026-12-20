@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Share2,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -674,7 +675,37 @@ export default function OfertasPage() {
                 </span>
                 {preview.imagem_url && <span className="selo selo-ok">Foto capturada</span>}
               </div>
-              {preview.preservado && <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(preview.preview_mensagem); setCopiado(true); } catch { setErroPreview("Não foi possível copiar. Selecione o texto da prévia manualmente."); } }} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-acao px-4 text-xs font-semibold text-acao-texto"><Copy className="h-4 w-4" />{copiado ? "Mensagem copiada" : "Copiar mensagem para o WhatsApp"}</button>}
+              {preview.preservado && (
+                <div className="mt-3 space-y-2">
+                  <button type="button"
+                    onClick={async () => {
+                      setErroPreview("");
+                      if (typeof navigator.share === "function") {
+                        try {
+                          await navigator.share({ text: preview.preview_mensagem });
+                        } catch (e) {
+                          if (e instanceof Error && e.name === "AbortError") return;
+                          setErroPreview("Não foi possível abrir o compartilhamento. Use Copiar mensagem.");
+                        }
+                      } else {
+                        try {
+                          await navigator.clipboard.writeText(preview.preview_mensagem);
+                          setCopiado(true);
+                          setErroPreview("Mensagem copiada. Abra seu canal no WhatsApp para colar.");
+                        } catch {
+                          setErroPreview("Selecione e copie o texto da prévia manualmente.");
+                        }
+                      }
+                    }}
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-acao px-4 text-xs font-semibold text-acao-texto"
+                  ><Share2 className="h-4 w-4" />Compartilhar no WhatsApp</button>
+                  <button type="button"
+                    onClick={async () => { try { await navigator.clipboard.writeText(preview.preview_mensagem); setCopiado(true); } catch { setErroPreview("Não foi possível copiar. Selecione o texto da prévia manualmente."); } }}
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-linha-forte px-4 text-xs font-semibold text-tinta"
+                  ><Copy className="h-4 w-4" />{copiado ? "Mensagem copiada" : "Copiar mensagem"}</button>
+                  <p className="text-xs text-tinta-3">Selecione o WhatsApp e seu destino, se estiver disponível. O envio depende da sua confirmação.</p>
+                </div>
+              )}
             </div>
           )}
         </div>
