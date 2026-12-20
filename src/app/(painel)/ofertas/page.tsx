@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
 import { GeradorCardModal } from "@/components/gerador-card";
 import { cupomBloqueado, cupomRegistrado, type CupomRadar } from "@/lib/radar-cupom";
-import { lerImportacaoPainel } from "@/lib/importacao-painel";
+import { lerImportacaoPainel, reabrirOfertaPainel } from "@/lib/importacao-painel";
 import { extrairPrecos } from "@/lib/preco";
 import {
   AlertTriangle,
@@ -1103,7 +1103,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
       const entradas = lerImportacaoPainel(textoPainel, extrairPrecos);
       const atualizada = [...fila];
       const importado = new Date().toISOString();
-      let adicionadas = 0, atualizadas = 0, repetidas = 0;
+      let adicionadas = 0, atualizadas = 0, repetidas = 0, reabertas = 0;
       let primeira = "";
       for (const x of entradas) {
         const chave = chaveProduto(x.url);
@@ -1118,10 +1118,23 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
           const anterior = atualizada[pos];
           if (porLink >= 0 && urlProdutoML(anterior.url) && urlProdutoML(x.url) && chaveProduto(anterior.url) !== chave)
             throw new Error("O link oficial já pertence a outro anúncio na fila.");
-          if (anterior.publicado) { repetidas++; continue; }
           // Ao conhecer a URL direta de uma oferta curta, adota a identidade do anúncio.
-          // Se a oferta já tinha link oficial, não o substitui silenciosamente.
           const url = urlProdutoML(anterior.url) ? anterior.url : x.url;
+          if (anterior.publicado) {
+            if (!reabrirOfertaPainel(anterior, x)) {
+              if (url !== anterior.url) atualizada[pos] = { ...anterior, url };
+              repetidas++; continue;
+            }
+            // Não reaproveita preço ou cupom histórico como se ainda estivessem válidos.
+            // O novo link foi informado pelo operador na Central; exige nova conferência.
+            atualizada[pos] = { ...anterior, ...dados, url, link: x.link,
+              titulo: x.titulo || anterior.titulo, preco: x.preco, cupom: x.cupom,
+              publicado: false, radarReaberta: true };
+            reabertas++;
+            primeira ||= chaveProduto(url);
+            continue;
+          }
+          // Se a oferta já tinha link oficial, não o substitui silenciosamente.
           atualizada[pos] = { ...anterior, ...dados, url,
             titulo: x.titulo || anterior.titulo,
             link: anterior.link || x.link, preco: x.preco || anterior.preco,
@@ -1141,7 +1154,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
       setChavesLote([]); setLinksLote(""); setConfirmadoLote(false);
       if (primeira) setSelecionado(primeira);
       setConferido(false); setConferidoEm(0); setEntregaAssinatura("");
-      setAviso(adicionadas + " oferta(s) do painel adicionada(s), " + atualizadas + " atualizada(s), " + repetidas + " já publicada(s). Confira os dados antes de enviar.");
+      setAviso(adicionadas + " oferta(s) do painel adicionada(s), " + atualizadas + " atualizada(s), " + repetidas + " já publicada(s), " + reabertas + " reaberta(s) por melhoria. Confira os dados antes de enviar.");
     } catch (e) { setAviso(e instanceof Error ? e.message : "Não foi possível importar."); }
   }
 
@@ -1356,7 +1369,7 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             </div>}
             {item.radarVerificadoEm && Number.isFinite(Date.parse(item.radarVerificadoEm)) && <p className="text-xs text-alerta">{item.radarOrigem === "catalogo" ? "Data de origem no catálogo (não é verificação do anúncio): " : "Preço informado pelo Radar em "}{new Date(item.radarVerificadoEm).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Confira antes de publicar.</p>}
             <p className="text-xs text-tinta-3">{linkOficialFila(item.link) ? "Link oficial já vinculado. Confira preço, produto e disponibilidade." : "Confira o preço e gere o link de afiliado pelo Mercado Livre. Cole o endereço curto, sem modificar."}</p>
-            {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: o Radar encontrou preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
+            {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: houve indicação de preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
             <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (confira no anúncio)" /></label>
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
