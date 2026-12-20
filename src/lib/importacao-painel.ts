@@ -58,9 +58,15 @@ export function lerImportacaoPainel(texto: string, lerPreco: LerPreco): EntradaP
     // Reutiliza o parser original apenas em linhas explicitamente de preço.
     // Cupom, frete, teto, mínimo e comissão nunca viram preço do produto.
     const linhasPreco = partes.filter(l =>
-      /^(?:pre[cç]o\s*:?\s*|por\s+|de\s+|agora\s+|apenas\s+)?R\$\s*\d/i.test(l) &&
-      !/\b(?:cupom|m[ií]nimo|teto|cashback|frete|economia)\b/i.test(l));
-    const { preco } = lerPreco(linhasPreco.join("\n"));
+      /^(?:pre[cç]o\s*:?\s*|por\s+|de\s+|agora\s+|apenas\s+)?R\$\s*\d/i.test(l));
+    const textoPreco = linhasPreco.join("\n").trim();
+    const moeda = String.raw`R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?`;
+    const sufixo = String.raw`(?:\s*\(?-?\d{1,3}\s*%\s*(?:off|de desconto)?\)?)?`;
+    // Uma única quantia ou um par explícito "de/por"; não escolher o menor
+    // entre preços ambíguos, variantes, parcelas, cashback ou valores mínimos.
+    const unico = new RegExp("^(?:pre[cç]o\\s*:?\\s*|por\\s+|agora\\s+|apenas\\s+)?" + moeda + sufixo + "$", "i");
+    const dePor = new RegExp("^de\\s+" + moeda + "\\s+por\\s+" + moeda + sufixo + "$", "i");
+    const { preco } = unico.test(textoPreco) || dePor.test(textoPreco) ? lerPreco(textoPreco) : { preco: 0 };
     const cupom = partes.filter(l => /^(?:cupom|c[oó]digo do cupom|condi[cç][oõ]es|validade|m[ií]nimo|teto|elegibilidade)\s*:/i.test(l)).join("\n").slice(0, 350);
     const ganho = partes.map(l => l.match(/^ganhos?\s*(extras?)?\s*:?\s*(\d{1,3}(?:[,.]\d{1,2})?)\s*%$/i)).find(Boolean);
     const pct = ganho ? Number(ganho[2].replace(",", ".")) : NaN;
