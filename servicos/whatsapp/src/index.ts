@@ -862,6 +862,24 @@ const server = http.createServer(async (req, res) => {
   const rota = urlObj.pathname;
 
   try {
+    // Consulta somente leitura: resolve o JID do canal a partir do convite.
+    if (req.method === "GET" && rota === "/canal") {
+      const convite = urlObj.searchParams.get("convite") || "";
+      if (!/^[A-Za-z0-9]{15,40}$/.test(convite)) {
+        return responder(res, 400, { erro: "Codigo de convite invalido." });
+      }
+      const instId = urlObj.searchParams.get("instancia") || "principal";
+      const inst = instancias.get(instId);
+      if (!inst?.sock || inst.estado !== "conectado") {
+        return responder(res, 503, { erro: "Conecte a instancia escolhida antes de consultar o canal." });
+      }
+      const meta = await comPrazo(inst.sock.newsletterMetadata("invite", convite), 15000, "Consulta do canal expirou.");
+      if (!meta || !/^\d+@newsletter$/.test(meta.id)) {
+        return responder(res, 404, { erro: "Identificador do canal nao localizado." });
+      }
+      return responder(res, 200, { jid: meta.id, instancia: inst.id });
+    }
+
     if (req.method === "GET" && rota === "/status") {
       const principal = instancias.get("principal") || criarRegistroInstancia("principal");
       const primeiraConectada = resolverInstanciaParaEnvio();
