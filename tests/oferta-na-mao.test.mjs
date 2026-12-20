@@ -16,7 +16,7 @@ const extract = (start, end) => {
 };
 const core = new Function(extract("function lerLote", "const el=") +
   extract("function inserirFila", "const chaveFila=") +
-  ";return {lerLote,mensagem,inserirFila,pronta};")();
+  ";return {lerLote,mensagem,inserirFila,pronta,importarRadar};")();
 const link = "https://meli.la/EXEMPLO";
 
 test("script do assistente tem sintaxe válida", () => { new Script(js); });
@@ -59,4 +59,13 @@ test("CLI executável prepara lote e rejeita inválidos sem conexão externa", (
     assert.ok(result.mensagens[0].mensagem.includes("49,90"));
     assert.equal(result.mensagens[0].link,link);
   } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+test("radar importa dados atuais e rejeita duplicidade, domínio inválido, preço zero e ofertas antigas", () => {
+  const agora = Date.now();
+  const a = {url:"https://www.mercadolivre.com.br/p/MLB12345678",titulo:"Produto teste",preco_centavos:4990,verificado_em:new Date(agora).toISOString()};
+  const r = core.importarRadar(JSON.stringify([a,a,{...a,url:"https://evil.example/p/MLB12345678"},{...a,verificado_em:"2000-01-01T00:00:00Z"},{...a,preco_centavos:0}]),agora);
+  assert.equal(r.itens.length,1);
+  assert.equal(r.erros.length,4);
+  assert.equal(r.itens[0].preco,49.9);
 });
