@@ -19,6 +19,7 @@ import {
 import { extrairCupom, extrairPrecos, limparTituloOferta, parsearTextoOferta } from "./parser";
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
 import { registrarPrecoHistorico } from "./db-v3";
+import { registrarAnunciosCanalML } from "./cupons-canal-ml-db";
 import { fetchSeguro } from "./rede-segura";
 import { finalizarLinkAfiliado } from "./shopee-api";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
@@ -758,18 +759,23 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
       res.erro = `HTTP ${resposta.status} ao ler o canal do Telegram.`;
       return res;
     }
-    const posts = lerPostsDaPrevia(await resposta.text());
+    const oficialML = canalTelegramDaUrl(process.env.PEGA_CANAL_ML_OFICIAL)?.toLowerCase() === canal.toLowerCase();
+    const posts = lerPostsDaPrevia(await resposta.text(), oficialML ? canal : undefined);
     if (posts.length === 0) {
       res.erro = "Canal sem prévia pública. Use o link de um canal público (t.me/nome); grupo e canal privado não funcionam.";
       return res;
     }
 
     const db = bancoTelegramPublico();
-    const cursor = db.prepare("SELECT ultimo_post FROM telegram_publico WHERE fonte_id = ?").get(fonte.id) as
+    const cursorId = oficialML ? fonte.id + ":cupons-ml" : fonte.id;
+    const cursor = db.prepare("SELECT ultimo_post FROM telegram_publico WHERE fonte_id = ?").get(cursorId) as
       | { ultimo_post: number }
       | undefined;
+    // Canal informado explicitamente pelo operador: anúncios de cupons, não produtos
+    // com preços antigos nem links de campanha convertidos em afiliados por suposição.
     const novos = posts.filter((p) =>
-      cursor ? p.id > cursor.ultimo_post : Boolean(p.data) && Date.parse(p.data) >= agora - JANELA_PRIMEIRA_LEITURA_MS
+      cursor ? p.id > cursor.ultimo_post : Boolean(p.data) && Date.parse(p.data) >= agora -
+        (oficialML ? 7 * 24 * 60 * 60_000 : JANELA_PRIMEIRA_LEITURA_MS)
     );
     res.lidas = novos.length;
 
@@ -782,6 +788,12 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
     `);
 
     for (const post of novos) {
+      if (oficialML) {
+        const total = registrarAnunciosCanalML(post.texto, post.data, canal, agora);
+        res.cupons = (res.cupons || 0) + total;
+        if (!total) res.filtradas++;
+        continue;
+      }
       const oferta = await parsearTextoOferta(post.texto, marca, true);
       // Recado, enquete, sorteio: sem preco e sem cupom nao e oferta
       if (oferta.preco <= 0 && !oferta.cupom) {
@@ -834,10 +846,10 @@ async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string)
 
     db.prepare(
       "INSERT INTO telegram_publico (fonte_id, ultimo_post) VALUES (?, ?) ON CONFLICT(fonte_id) DO UPDATE SET ultimo_post = MAX(ultimo_post, excluded.ultimo_post)"
-    ).run(fonte.id, posts[posts.length - 1].id);
+    ).run(cursorId, posts[posts.length - 1].id);
     db.prepare(
       "UPDATE fontes SET ultima_coleta = ?, total_coletadas = total_coletadas + ? WHERE id = ?"
-    ).run(new Date().toISOString(), res.novas, fonte.id);
+    ).run(new Date().toISOString(), res.novas + (res.cupons || 0), fonte.id);
     return res;
   } catch (err) {
     res.erro = err instanceof Error ? err.message : "Erro ao ler o canal do Telegram.";

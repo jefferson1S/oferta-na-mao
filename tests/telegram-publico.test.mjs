@@ -64,3 +64,8 @@ test("link cortado com reticencias vira o endereco completo", () => {
 test("link que nao e http fica so com o texto", () => {
   assert.equal(htmlParaTexto('Fale com <a href="tg://resolve?domain=x">o suporte</a>'), "Fale com o suporte");
 });
+
+test("canal oficial exige correspondência com o nome esperado", () => {
+  assert.equal(lerPostsDaPrevia(post(7, "cupom"), "outro_canal").length, 0);
+  assert.equal(lerPostsDaPrevia(post(7, "cupom"), "OFERTAS_BR").length, 1);
+});

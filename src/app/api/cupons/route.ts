@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { gerarId } from "@/lib/db";
 import { getDbV3, type Cupom } from "@/lib/db-v3";
+import { limiteCupom } from "@/lib/radar-cupom";
 
 export async function GET() {
   const db = getDbV3();
   const cupons = db
     .prepare("SELECT * FROM cupons ORDER BY CASE status WHEN 'ativo' THEN 1 WHEN 'acabando' THEN 2 ELSE 3 END, criado_em DESC")
     .all() as unknown as Cupom[];
-  return NextResponse.json({ cupons });
+  return NextResponse.json({ cupons: cupons.map(c => {
+    const limite = limiteCupom(c.validade);
+    return c.id.startsWith("cup_ml_anuncio_") && limite !== null && limite <= Date.now()
+      ? { ...c, status: "expirado" } : c;
+  }) });
 }
 
 export async function POST(req: Request) {
@@ -40,6 +45,9 @@ export async function PATCH(req: Request) {
   const body = (await req.json()) as Partial<Cupom> & { id?: string };
   if (!body.id) return NextResponse.json({ erro: "ID obrigatorio." }, { status: 400 });
 
+  if (body.id.startsWith("cup_ml_anuncio_") && body.status !== "expirado") {
+    return NextResponse.json({ erro: "Anúncio oficial ainda não validado." }, { status: 409 });
+  }
   if (body.status) {
     db.prepare("UPDATE cupons SET status = ?, reportes_expirado = CASE WHEN ? = 'ativo' THEN 0 ELSE reportes_expirado END WHERE id = ?").run(
       body.status,

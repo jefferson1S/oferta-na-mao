@@ -36,7 +36,7 @@ interface Cupom {
   loja: string;
   descricao: string;
   valor_minimo: number;
-  status: "ativo" | "acabando" | "expirado";
+  status: "ativo" | "acabando" | "expirado" | "anunciado";
   reportes_expirado: number;
   validade: string;
 }
@@ -170,6 +170,7 @@ export default function CuponsPage() {
   }, [cupomDisparo, padrao.templateMensagem, linkCupom, arroba, mensagemEditadaManual]);
 
   function abrirDisparo(c: Cupom) {
+    if (c.id.startsWith("cup_ml_anuncio_")) return;
     const linkInicial = linksResolvidos[c.loja] || padrao.linksPorLoja?.[c.loja] || "";
     setCupomDisparo(c);
     setAbaEditor("mensagem");
@@ -332,7 +333,7 @@ export default function CuponsPage() {
       <PageHeader
         sobrelinha="RADAR AUTOMATICO · CUPONS"
         titulo="Radar de Cupons."
-        subtitulo="Cupons capturados dos seus grupos espelhados entram aqui prontos para disparar com logo da loja, seu link e seu padrão de arte."
+        subtitulo="Cupons registrados e anúncios do canal oficial. Anúncios não confirmam disponibilidade ou elegibilidade."
         acoes={
           <button
             type="button"
@@ -428,7 +429,7 @@ export default function CuponsPage() {
                         : "bg-white/95 text-[#be123c]"
                     }`}
                   >
-                    {c.status}
+                    {c.id.startsWith("cup_ml_anuncio_") && c.status !== "expirado" ? "Anunciado · não validado" : c.status}
                   </span>
                 </div>
 
@@ -467,10 +468,11 @@ export default function CuponsPage() {
                   <button
                     type="button"
                     onClick={() => abrirDisparo(c)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[9px] bg-acao px-3 py-2 text-xs font-semibold text-acao-texto transition hover:bg-acao-forte"
+                    disabled={c.id.startsWith("cup_ml_anuncio_") || c.status === "expirado"}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[9px] bg-acao px-3 py-2 text-xs font-semibold text-acao-texto transition hover:bg-acao-forte disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Disparar com arte</span>
+                    <span>{c.id.startsWith("cup_ml_anuncio_") ? "Aguardando validação" : "Disparar com arte"}</span>
                   </button>
 
                   {c.status !== "expirado" ? (
@@ -486,6 +488,7 @@ export default function CuponsPage() {
                     <button
                       type="button"
                       onClick={() => mudarStatus(c.id, "ativo")}
+                      disabled={c.id.startsWith("cup_ml_anuncio_")}
                       title="Reativar cupom"
                       className="grid h-8 w-8 place-items-center rounded-[8px] border border-linha bg-superficie text-tinta-3 transition hover:text-ok"
                     >

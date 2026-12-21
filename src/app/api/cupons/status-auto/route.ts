@@ -30,6 +30,8 @@ export async function POST(req: Request) {
       .prepare("SELECT * FROM cupons WHERE codigo = ? LIMIT 1")
       .get(matchCod) as unknown as Cupom | undefined;
     if (row) {
+      if (row.id.startsWith("cup_ml_anuncio_") && status !== "expirado")
+        return NextResponse.json({ ok: false, motivo: "Anúncio ainda não validado." });
       db.prepare("UPDATE cupons SET status = ? WHERE id = ?").run(status, row.id);
       return NextResponse.json({ ok: true, atualizado: row.codigo, status });
     }
@@ -45,12 +47,12 @@ export async function POST(req: Request) {
   const recente = loja
     ? (db
         .prepare(
-          "SELECT * FROM cupons WHERE loja = ? AND status != 'expirado' AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1"
+          "SELECT * FROM cupons WHERE loja = ? AND status IN ('ativo','acabando') AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1"
         )
         .get(loja, seisHorasAtras) as unknown as Cupom | undefined)
     : (db
         .prepare(
-          "SELECT * FROM cupons WHERE status != 'expirado' AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1"
+          "SELECT * FROM cupons WHERE status IN ('ativo','acabando') AND criado_em >= ? ORDER BY criado_em DESC LIMIT 1"
         )
         .get(seisHorasAtras) as unknown as Cupom | undefined);
 

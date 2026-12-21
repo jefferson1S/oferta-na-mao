@@ -32,7 +32,7 @@ export interface Cupom {
   loja: string;
   descricao: string;
   valor_minimo: number;
-  status: "ativo" | "acabando" | "expirado";
+  status: "ativo" | "acabando" | "expirado" | "anunciado";
   reportes_expirado: number;
   validade: string;
   criado_em: string;

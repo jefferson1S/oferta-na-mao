@@ -32,6 +32,9 @@ export async function POST(
     return NextResponse.json({ erro: "Cupom nao encontrado." }, { status: 404 });
   }
 
+  if (row.id.startsWith("cup_ml_anuncio_") || row.status === "anunciado" || row.status === "expirado") {
+    return NextResponse.json({ erro: "Cupom não validado ou expirado." }, { status: 409 });
+  }
   const body = (await req.json().catch(() => ({}))) as {
     destinos?: string[];
     imagem_base64?: string;

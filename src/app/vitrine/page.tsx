@@ -19,7 +19,7 @@ export default function VitrinePage() {
     .all() as unknown as Oferta[];
 
   const cuponsAtivos = dbV3
-    .prepare("SELECT * FROM cupons WHERE status IN ('ativo', 'acabando') ORDER BY criado_em DESC LIMIT 8")
+    .prepare("SELECT * FROM cupons WHERE status IN ('ativo', 'acabando') AND id NOT LIKE 'cup_ml_anuncio_%' ORDER BY criado_em DESC LIMIT 8")
     .all() as unknown as Cupom[];
 
   return (

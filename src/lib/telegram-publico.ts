@@ -80,13 +80,13 @@ export function htmlParaTexto(html: string): string {
  * O nome do canal vem da propria pagina: o Telegram mostra o canal pelo nome atual, que pode
  * ser diferente do digitado (t.me/s/promobit abre "ofertasdecomputador").
  */
-export function lerPostsDaPrevia(html: string): PostTelegram[] {
+export function lerPostsDaPrevia(html: string, canalEsperado?: string): PostTelegram[] {
   const posts: PostTelegram[] = [];
   const blocos = html.split(/<div class="tgme_widget_message_wrap/).slice(1);
   let canalDaPagina = "";
   for (const bloco of blocos) {
     const ref = bloco.match(/data-post="([A-Za-z0-9_]+)\/(\d+)"/);
-    if (!ref) continue;
+    if (!ref || (canalEsperado && ref[1].toLowerCase() !== canalEsperado.toLowerCase())) continue;
     canalDaPagina ||= ref[1].toLowerCase();
     // Post de outro canal no meio da pagina (nao acontece na previa normal): fica de fora
     if (ref[1].toLowerCase() !== canalDaPagina) continue;

@@ -36,6 +36,7 @@ export async function POST(
   const cupom = db.prepare("SELECT * FROM cupons WHERE id = ?").get(id) as Cupom | undefined;
   // Cupom inexistente nao ocupa lugar na memoria de quem ja reportou
   if (!cupom) return NextResponse.json({ erro: "Cupom nao encontrado." }, { status: 404 });
+  if (cupom.id.startsWith("cup_ml_anuncio_")) return NextResponse.json({ erro: "Anúncio ainda não validado." }, { status: 409 });
   if (agora - (jaReportou.get(chave) || 0) < UM_DIA) {
     return NextResponse.json({ ok: true, ja_reportado: true });
   }
