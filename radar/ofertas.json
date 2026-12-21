@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-21T09:01:18-03:00",
+  "verificado_em": "2026-12-21T10:00:58-03:00",
   "ofertas": [
     {
-      "titulo": "Aspirador vertical Philco PAS4000V Power Clean 2000 W",
-      "url": "https://www.mercadolivre.com.br/aspirador-de-po-vertical-philco-pas4000v-power-clean-2000w-com-filtro-hepa/p/MLB15977316",
-      "preco": "R$ 265,02",
+      "titulo": "Parafusadeira Mackie UM66 com 2 baterias e maleta",
+      "url": "https://www.mercadolivre.com.br/parafusadeira-com-2-baterias-e-maleta-de-acessorios-mackie-sem-fio-recarregavel-com-luz-de-led-uso-domestico/p/MLB74159344",
+      "preco": "R$ 99,88",
       "cupom": ""
     },
     {
-      "titulo": "Liquidificador Mondial Pratic Turbo L-98-B 550 W preto",
-      "url": "https://www.mercadolivre.com.br/liquidificador-pratic-turbo-mondial-550w-l-98-b/p/MLB37700507",
-      "preco": "R$ 98,51",
+      "titulo": "Parafusadeira/furadeira Lith 12V LITH-LT2000 com 2 baterias",
+      "url": "https://www.mercadolivre.com.br/parafusadeirafuradeira-2-baterias-12v-bivolt-lith/up/MLBU3291386969",
+      "preco": "R$ 109,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Balança digital de cozinha Davely 10 kg prata",
+      "url": "https://www.mercadolivre.com.br/balanca-digital-cozinha-10kg-touch-alta-precisao-portatil-balanca-de-cozinha-profissional-para-pesar-alimentos-confeitaria-dieta-fitness-nutricional-eletronica-display-lcd-aco-inox-funcao-tara-davely/p/MLB61373269",
+      "preco": "R$ 21,90",
       "cupom": ""
     }
   ]
