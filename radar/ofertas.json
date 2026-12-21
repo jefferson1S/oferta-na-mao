@@ -1,11 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-20T21:00:23-03:00",
+  "verificado_em": "2026-12-21T07:03:28-03:00",
   "ofertas": [
     {
-      "titulo": "Panela elétrica de pressão Midea PPM42 4 L preta e inox",
-      "url": "https://www.mercadolivre.com.br/panela-eletrica-mecanica-pressao-4l-preta-e-inox-midea/p/MLB45410688",
-      "preco": "R$ 259,90",
+      "titulo": "Batedeira planetária Philco PBP90A 900 W 5 L",
+      "url": "https://www.mercadolivre.com.br/batedeira-planetaria-philco-900w-5l-preta-12-velocidades-turbo-pbp90a/p/MLB49822923",
+      "preco": "R$ 278,91 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Câmera Intelbras iM3 C Black",
+      "url": "https://www.mercadolivre.com.br/camera-inteligente-im3-c-black-intelbras/p/MLB18596029",
+      "preco": "R$ 160,00",
+      "cupom": ""
+    },
+    {
+      "titulo": "Air Fryer Britânia BAF65A 6,5 L 1700 W",
+      "url": "https://www.mercadolivre.com.br/air-fryer-britania-65l-1700w-8-funcoes-painel-digital-redstone-baf65a/p/MLB68834252",
+      "preco": "R$ 287,10 no Pix",
       "cupom": ""
     }
   ]
