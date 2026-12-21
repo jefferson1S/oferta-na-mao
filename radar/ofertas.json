@@ -1,11 +1,17 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-21T08:04:28-03:00",
+  "verificado_em": "2026-12-21T09:01:18-03:00",
   "ofertas": [
     {
-      "titulo": "Kit de ferramentas Quicko 46 peças com maleta vermelho/cromado",
-      "url": "https://www.mercadolivre.com.br/kit-ferramentas-46-pecas-jogo-chaves-catraca-soquetes-allen-torx-fenda-phillips-quicko-maleta-completa-manual-mecanico-manutencao-casa-carro-oficina-profissional-ajustes-e-reparos-diversos-montagens/p/MLB79915624",
-      "preco": "R$ 32,99",
+      "titulo": "Aspirador vertical Philco PAS4000V Power Clean 2000 W",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-vertical-philco-pas4000v-power-clean-2000w-com-filtro-hepa/p/MLB15977316",
+      "preco": "R$ 265,02",
+      "cupom": ""
+    },
+    {
+      "titulo": "Liquidificador Mondial Pratic Turbo L-98-B 550 W preto",
+      "url": "https://www.mercadolivre.com.br/liquidificador-pratic-turbo-mondial-550w-l-98-b/p/MLB37700507",
+      "preco": "R$ 98,51",
       "cupom": ""
     }
   ]
