@@ -1,11 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-21T14:59:09-03:00",
+  "verificado_em": "2026-12-21T15:59:24-03:00",
   "ofertas": [
     {
-      "titulo": "Alicate amperímetro digital Minipa ET-3200",
-      "url": "https://www.mercadolivre.com.br/alicate-amperimetro-digital-minipa-et-3200-corrente-ac-1000-a-tensao-acdc-peak-hold/p/MLB62629982",
-      "preco": "R$ 145,99",
+      "titulo": "Fone JBL Tune 520BT Bluetooth azul",
+      "url": "https://www.mercadolivre.com.br/fone-de-ouvido-jbl-tune-520bt-bluetooth-azul-com-microfone-e-bateria-de-57h/p/MLB44202830",
+      "preco": "R$ 208,90 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Trena a laser Bosch GLM 40 40 m",
+      "url": "https://www.mercadolivre.com.br/trena-a-laser-bosch-de-distancias-glm-40-0601072900/p/MLB9603881",
+      "preco": "R$ 459,00",
+      "cupom": ""
+    },
+    {
+      "titulo": "Carregador portátil Anker Zolo 20000mAh 45W branco",
+      "url": "https://www.mercadolivre.com.br/carregador-portatil-anker-zolo-20000mah-45w-com-2-cabos-usb-c-integrados-e-display-digital/p/MLB64298323",
+      "preco": "R$ 369,00",
       "cupom": ""
     }
   ]
