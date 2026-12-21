@@ -81,6 +81,13 @@ export default function CuponsPage() {
   const [destinosSel, setDestinosSel] = useState<string[]>([]);
   const [disparando, setDisparando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [entradaTelegram, setEntradaTelegram] = useState<Array<{
+    updateId: number; canalId: string; canal: string; remetente: string; data: string;
+    cupons: Array<{ codigo: string; percentual: number; validade: string }>;
+  }>>([]);
+  const [entradaOcupada, setEntradaOcupada] = useState(false);
+  const [entradaMensagem, setEntradaMensagem] = useState("");
+
   const inputFundoRef = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async () => {
@@ -132,6 +139,32 @@ export default function CuponsPage() {
     }, 15000);
     return () => window.clearInterval(id);
   }, [carregar]);
+
+  async function consultarTelegram(c?: { updateId: number; canalId: string }) {
+    setEntradaOcupada(true);
+    setEntradaMensagem("");
+    try {
+      const r = await fetch("/api/cupons/telegram", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(c ? { acao: "importar", confirmado: true, updateId: c.updateId, canalId: c.canalId } : { acao: "buscar" }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.erro || "Falha ao consultar Telegram.");
+      if (c) {
+        setEntradaTelegram([]);
+        setEntradaMensagem(d.total ? d.total + " anúncio(s) registrado(s) no radar, sem publicar." : "Nenhum cupom novo: já registrado ou vencido.");
+        await carregar();
+      } else {
+        setEntradaTelegram(d.candidatos || []);
+        if (!d.candidatos?.length) setEntradaMensagem("Nenhum encaminhamento elegível pendente. Encaminhe a publicação original ao bot e tente novamente.");
+      }
+    } catch (e) {
+      setEntradaTelegram([]);
+      setEntradaMensagem(e instanceof Error ? e.message : "Falha ao consultar Telegram.");
+    } finally {
+      setEntradaOcupada(false);
+    }
+  }
 
   // Atualiza a arte PNG ao vivo sempre que o cupom ou o padrao mudarem
   useEffect(() => {
@@ -345,6 +378,35 @@ export default function CuponsPage() {
           </button>
         }
       />
+
+      <section className="caixa space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-tinta">Cupons encaminhados ao bot Telegram</h2>
+            <p className="text-xs text-tinta-3">Importe anúncios do canal de afiliados a partir de uma publicação encaminhada por você. Sem disparos nem validação automática.</p>
+          </div>
+          <button type="button" disabled={entradaOcupada}
+            onClick={() => consultarTelegram()}
+            className="rounded-[10px] bg-acao px-4 py-2 text-sm font-semibold text-acao-texto disabled:opacity-50">
+            {entradaOcupada ? "Consultando..." : "Buscar encaminhamentos"}
+          </button>
+        </div>
+        {entradaMensagem && <p role="status" className="text-sm text-tinta-2">{entradaMensagem}</p>}
+        {entradaTelegram.map(c => (
+          <div key={c.updateId} className="space-y-2 rounded-[10px] border border-borda p-3">
+            <p className="text-sm font-semibold text-tinta">{c.canal}</p>
+            <p className="text-xs text-tinta-3">Encaminhado por {c.remetente || "usuário"} · Origem {c.canalId} · {new Date(c.data).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}</p>
+            <ul className="space-y-1 text-xs text-tinta-2">
+              {c.cupons.map(x => <li key={x.codigo}>{x.codigo} · {x.percentual}% OFF · {x.validade ? "até " + x.validade.split("-").reverse().join("/") : "sem data informada"}</li>)}
+            </ul>
+            <button type="button" disabled={entradaOcupada}
+              onClick={() => consultarTelegram(c)}
+              className="rounded-[10px] border border-borda px-3 py-2 text-sm font-semibold text-tinta disabled:opacity-50">
+              Reconheço a origem — importar anúncios
+            </button>
+          </div>
+        ))}
+      </section>
 
       {/* Barra de status da captura automatica */}
       <div className="caixa flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
