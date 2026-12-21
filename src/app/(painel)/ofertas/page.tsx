@@ -919,6 +919,8 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   const [canalTeste, setCanalTeste] = useState("");
   const [enviandoTeste, setEnviandoTeste] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState("");
+  const [consultaML, setConsultaML] = useState<{ assinatura: string; mensagem: string; estado?: string; preco?: number; consultadoEm?: number; estoque?: string } | null>(null);
+  const [consultandoML, setConsultandoML] = useState(false);
   useEffect(() => {
     if (!aberta) return;
     let ativo = true;
@@ -1286,14 +1288,35 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
   ].filter((v, n) => v || n === 5).join("\n") : "";
   const assinaturaItem = item ? JSON.stringify([item.titulo, item.url, item.preco, item.cupom, item.link, item.radarVerificadoEm]) : "";
   const prazo = item ? prazoOferta(item, modoRadar) : 0;
+  const consultaAtual = consultaML?.assinatura === assinaturaItem ? consultaML : null;
+  const consultaRecente = !!consultaAtual?.consultadoEm && conferenciaDentroDoPrazo(consultaAtual.consultadoEm, prazo, agora);
+  async function consultarPrecoML() {
+    if (!item || consultandoML) return;
+    setConsultandoML(true);
+    setConsultaML(null);
+    try {
+      const r = await fetch("/api/ofertas/validar-ml", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ url: item.url }), signal: AbortSignal.timeout(18000),
+      });
+      const d = await r.json();
+      setConsultaML({ assinatura: assinaturaItem, mensagem: d.mensagem || d.erro || "Consulta não concluída.", estado: d.estado,
+        preco: r.ok && d.estado === "consultado" && typeof d.preco === "number" && Number.isFinite(d.preco) ? d.preco : undefined,
+        consultadoEm: r.ok && d.estado === "consultado" ? d.consultadoEm : undefined, estoque: d.estoque });
+    } catch { setConsultaML({ assinatura: assinaturaItem, mensagem: "Não foi possível consultar o preço. Não considere o preço anterior confirmado." }); }
+    finally { setConsultandoML(false); }
+  }
   const dadosConferidos = conferido && conferidoAssinatura === assinaturaItem;
   const conferenciaValida = dadosConferidos && conferenciaDentroDoPrazo(conferidoEm, prazo, agora);
   const segundosRestantes = conferenciaValida ? Math.ceil((conferidoEm + prazo - agora) / 1000) : 0;
   const dadosValidos = !!item && !item.publicado && !!item.titulo.trim() && !!item.preco.trim() && linkOficialFila(item.link) && !/https?:\/\/|www\.|meli\.la\//i.test([item.titulo, item.preco, item.cupom].join(" "));
   const registroCupom = item?.cupom.trim() ? cupomRegistrado(item.cupom, cuponsRadar) : undefined;
   const bloqueioCupom = cupomBloqueado(registroCupom, agora);
-  const podeCompartilhar = dadosValidos && conferenciaValida && !bloqueioCupom;
-  const podeEntregarAgora = () => dadosValidos && dadosConferidos && !cupomBloqueado(registroCupom, Date.now()) && conferenciaDentroDoPrazo(conferidoEm, prazo, Date.now());
+  const divergenciaML = consultaAtual?.estado === "inativo" ||
+    (!!consultaAtual?.consultadoEm && consultaAtual.preco !== undefined &&
+      item !== undefined && centavosRadar(item.preco) !== Math.round(consultaAtual.preco * 100));
+  const podeCompartilhar = dadosValidos && conferenciaValida && !bloqueioCupom && !divergenciaML;
+  const podeEntregarAgora = () => dadosValidos && dadosConferidos && !divergenciaML && !cupomBloqueado(registroCupom, Date.now()) && conferenciaDentroDoPrazo(conferidoEm, prazo, Date.now());
   const podeRegistrarPublicacao = dadosValidos && (entregaAssinatura === assinaturaItem || conferenciaValida);
   const desatualizadas = fila.filter(i => !i.publicado && !conferenciaDentroDoPrazo(Date.parse(i.radarUltimaLeituraEm || i.radarVerificadoEm || ""), prazoOferta(i, modoRadar), agora)).length;
   async function copiar() {
@@ -1412,6 +1435,21 @@ function FilaWhatsApp({ aberta, aoFechar }: { aberta: boolean; aoFechar: () => v
             {item.radarReaberta && !item.publicado && <p className="text-xs text-alerta">Oportunidade revisitada: houve indicação de preço menor ou novo cupom. Confira as condições atuais antes de compartilhar novamente.</p>}
             <label className="block text-sm">Produto<input className="campo mt-1" value={item.titulo} disabled={item.publicado} onChange={e => editar({ titulo: e.target.value })} /></label>
             <label className="block text-sm">Preço conferido<input className="campo mt-1" value={item.preco} disabled={item.publicado} onChange={e => editar({ preco: e.target.value })} placeholder="R$ ... (confira no anúncio)" /></label>
+            {!item.publicado && <div className="rounded-[10px] border border-linha p-2 space-y-2 text-xs">
+              <strong>Validação na API oficial do Mercado Livre</strong>
+              <button type="button" disabled={consultandoML} onClick={consultarPrecoML} className={btn + " w-full"}>{consultandoML ? "Consultando..." : "Consultar preço agora"}</button>
+              {consultaAtual && <div role="status" className="space-y-1">
+                <p>{consultaAtual.mensagem}</p>
+                {consultaAtual.estado === "inativo" && <p className="text-erro">Envio bloqueado para esta revisão do anúncio.</p>}
+                {consultaAtual.preco !== undefined && <>
+                  <p className="font-semibold">Preço retornado: {brl(consultaAtual.preco)} · {consultaAtual.consultadoEm ? horaRadar(consultaAtual.consultadoEm, true) : ""}</p>
+                  <p>{consultaAtual.estoque === "indicado" ? "Indicação de estoque na API; não garante disponibilidade no carrinho." : "Estoque não confirmado."}</p>
+                  {!consultaRecente && <p className="text-alerta">Consulta vencida. Consulte novamente.</p>}
+                  {consultaRecente && centavosRadar(item.preco) !== Math.round(consultaAtual.preco * 100) && <div className="space-y-1"><p className="text-alerta">O preço informado na fila é diferente do retornado. Corrija antes de publicar.</p><button type="button" className={btn + " w-full"} onClick={() => editar({ preco: brl(consultaAtual.preco!) })}>Usar preço retornado</button></div>}
+                </>}
+              </div>}
+              <p className="text-tinta-3">A consulta não publica nem confirma o cupom ou a titularidade do link.</p>
+            </div>}
             <label className="block text-sm">Cupom e condições<textarea className="campo mt-1" rows={2} value={item.cupom} disabled={item.publicado} onChange={e => editar({ cupom: e.target.value })} placeholder="Opcional; inclua condições e limite, sem outros links" /></label>
             {item.cupom.trim() && <div className="rounded-[10px] border border-linha p-2 text-xs space-y-1">
               <strong>Condições do cupom</strong>
