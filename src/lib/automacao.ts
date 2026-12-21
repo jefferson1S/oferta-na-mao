@@ -143,7 +143,7 @@ export async function executarCicloAutomacao(forcar = false) {
     }
   }
 
-  if (cfg.checar_monitores) {
+  if (cfg.checar_monitores && process.env.PEGA_SO_TELEGRAM !== "1") {
     const monitores = db
       .prepare("SELECT id FROM monitores_preco WHERE ativo = 1 LIMIT 12")
       .all() as unknown as Array<{ id: string }>;
@@ -163,11 +163,20 @@ export async function executarCicloAutomacao(forcar = false) {
   triarTodos();
 
   // Conexoes antigas (Telegram, webhook, Evolution...) continuam recebendo o que voce aprovar
-  const temConexao = db.prepare("SELECT 1 FROM conexoes WHERE ativa = 1 LIMIT 1").get();
-  if (cfg.disparar_aprovadas && temConexao) {
-    const aprovadas = db
-      .prepare("SELECT id FROM ofertas WHERE status = 'aprovada' ORDER BY criado_em DESC LIMIT 20")
-      .all() as unknown as Array<{ id: string }>;
+  const soTelegram = process.env.PEGA_SO_TELEGRAM === "1";
+  const temConexao = soTelegram
+    ? db.prepare("SELECT 1 FROM conexoes WHERE ativa = 1 AND tipo = 'telegram' AND destino = ? LIMIT 1").get(process.env.PEGA_TELEGRAM_DESTINO || "")
+    : db.prepare("SELECT 1 FROM conexoes WHERE ativa = 1 LIMIT 1").get();
+  // A ativação explícita permite o piloto do Telegram; sem ela só há coleta e disparo manual.
+  if (cfg.disparar_aprovadas && temConexao && (!soTelegram || process.env.PEGA_TELEGRAM_AUTO === "1")) {
+    // Idade da coleta é apenas uma barreira de segurança, não comprova preço/estoque/cupom.
+    const agora = Date.now();
+    const aprovadas = (soTelegram
+      ? db.prepare(`SELECT id FROM ofertas WHERE status = 'aprovada' AND exemplo = 0
+          AND criado_em >= ? AND criado_em <= ?
+          AND (TRIM(COALESCE(cupom, '')) = '' OR criado_em >= ?)
+          ORDER BY criado_em DESC LIMIT 20`).all(new Date(agora - 10 * 60_000).toISOString(), new Date(agora).toISOString(), new Date(agora - 2 * 60_000).toISOString())
+      : db.prepare("SELECT id FROM ofertas WHERE status = 'aprovada' ORDER BY criado_em DESC LIMIT 20").all()) as unknown as Array<{ id: string }>;
     let viaConexao = 0;
     for (const o of aprovadas) {
       if (viaConexao >= 3) break;

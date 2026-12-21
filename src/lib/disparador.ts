@@ -270,7 +270,10 @@ export async function dispararOferta(
   }
 
   const cfg = getConfigOperacao();
-  const mensagem = formatarMensagemOferta(oferta, marca.template_mensagem);
+  const texto = formatarMensagemOferta(oferta, marca.template_mensagem);
+  const mensagem = process.env.PEGA_SO_TELEGRAM === "1"
+    ? texto + "\n\nPublicidade / link de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração."
+    : texto;
   const bloqueioLink = motivoBloqueioLink(oferta, marca);
   if (bloqueioLink) {
     return { ok: false, status: "erro", detalhe: bloqueioLink, mensagem, enviosCriados: 0 };
@@ -281,9 +284,16 @@ export async function dispararOferta(
     const bloqueio = checarTravas(oferta.id, mensagem);
     if (bloqueio) return bloqueio;
   }
-  const conexoes = db
+  const conexoesAtivas = db
     .prepare("SELECT * FROM conexoes WHERE marca_id = ? AND ativa = 1")
     .all(marca.id) as unknown as Conexao[];
+  const soTelegram = process.env.PEGA_SO_TELEGRAM === "1";
+  const conexoes = soTelegram
+    ? conexoesAtivas.filter(c => c.tipo === "telegram" && c.destino === process.env.PEGA_TELEGRAM_DESTINO).slice(0, 1)
+    : conexoesAtivas;
+  if (soTelegram && !conexoes.length) {
+    return { ok: false, status: "erro", detalhe: "Cadastre e ative a conexão do Telegram para o destino escolhido.", mensagem, enviosCriados: 0 };
+  }
 
   if (!cfg.modo_teste && conexoes.length === 0) {
     return {
@@ -433,6 +443,9 @@ export async function dispararOfertaEmGrupos(
     imagem_url: oferta.imagem_url || "",
     total: destinos.length,
   };
+  if (process.env.PEGA_SO_TELEGRAM === "1") {
+    return { ...base, ok: false, status: "bloqueado", detalhe: "Envios a grupos desativados durante o modo exclusivo Telegram.", enviados: 0, resultados: [] };
+  }
   const bloqueioLink = motivoBloqueioLink(oferta, marca);
   if (bloqueioLink) {
     return { ...base, ok: false, status: "erro", detalhe: bloqueioLink, enviados: 0, resultados: [] };

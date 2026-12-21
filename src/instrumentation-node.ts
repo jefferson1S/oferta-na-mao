@@ -23,7 +23,7 @@ if (!g.__pilotoTimer) {
 }
 
 // Envio: relogio proprio, cada grupo no ritmo dele (nao espera a busca terminar)
-if (!g.__enviosTimer) {
+if (!g.__enviosTimer && process.env.PEGA_SO_TELEGRAM !== "1") {
   g.__enviosTimer = setInterval(() => {
     rodadaDeEnvios()
       .then((r) => {
