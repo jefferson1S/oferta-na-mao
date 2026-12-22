@@ -1,46 +1,14 @@
-import { gerarId, getConfigOperacao, type Fonte, type Marca } from "./db";
+import { gerarId, getConfigOperacao, type Fonte, type Marca, type Oferta } from "./db";
 import { getDbV4, getConfigAutomacao, registrarLogAutomacao, type MonitorPreco } from "./db-v4";
 import { registrarPrecoHistorico } from "./db-v3";
 import { coletarFonteRss } from "./coletor";
-import { dispararOferta } from "./disparador";
+import { dispararOferta, motivoBloqueioLink } from "./disparador";
 import { triarTodos } from "./grupos";
 import { extrairMetadadosUrl } from "./scraper-og";
 import { converterLinkAfiliado, detectarLoja, extrairHashDedup } from "./afiliado";
 import { finalizarLinkAfiliado } from "./shopee-api";
-
-
 import { fetchSeguro } from "./rede-segura";
-import { motivoBloqueioLink } from "./disparador";
-import type { Oferta } from "./db";
-
-function produto(url: string) {
-  const u = new URL(url);
-  if (u.protocol !== "https:" || u.username || u.password || u.port) return "";
-  if (/^(www\.)?amazon\.com\.br$/.test(u.hostname))
-    return u.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/)?.[1] || "";
-  if (/^(www\.|produto\.)?mercadolivre\.com\.br$/.test(u.hostname))
-    return u.pathname.match(/^\/(?:p\/)?MLB-?(\d+)(?:[-/]|$)/)?.[1] || "";
-  return "";
-}
-
-function confirma(html: string, preco: number, id: string) {
-  if (!id || !Number.isFinite(preco) || preco <= 0) return false;
-  const itens = [];
-  for (const m of html.matchAll(/<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    const data = JSON.parse(m[1]);
-    for (const item of [data].flat())
-      for (const p of [item, item?.["@graph"]].flat()) {
-        if (p?.["@type"] === "Product") itens.push(p);
-      }
-  }
-  if (itens.length !== 1) return false;
-  const [o, ...outros] = [itens[0].offers].flat();
-  return !outros.length && o?.["@type"] === "Offer" && o.priceCurrency === "BRL"
-    && /^https?:\/\/schema\.org\/InStock$/.test(o.availability)
-    && (!o.url || produto(o.url) === id)
-    && (!o.priceValidUntil || Date.parse(o.priceValidUntil) > Date.now())
-    && /^\d+(\.\d{1,2})?$/.test(String(o.price)) && Number(o.price) === preco;
-}
+import { bloqueioPagina, produto } from "./validacao-telegram.mjs";
 
 async function cicloTelegram() {
   const db = getDbV4();
@@ -48,27 +16,58 @@ async function cicloTelegram() {
   const fila = db.prepare("SELECT * FROM ofertas WHERE status IN ('nova','aprovada') AND exemplo=0 AND criado_em BETWEEN ? AND ? AND trim(coalesce(cupom,''))='' ORDER BY criado_em DESC LIMIT 40")
     .all(piso(), new Date().toISOString()) as unknown as Oferta[];
   let consultas = 0;
+  const bloqueios = new Map<string, number>();
+  function bloquear(motivo: string) {
+    bloqueios.set(motivo, (bloqueios.get(motivo) || 0) + 1);
+  }
   for (const item of fila) {
-    if (!item.hash_dedup || !item.fonte_id || !item.preco || consultas >= 5) continue;
+    if (consultas >= 5) break;
+    if (!item.hash_dedup || !item.fonte_id || !item.preco) {
+      bloquear("dados incompletos");
+      continue;
+    }
     const marca = db.prepare("SELECT * FROM marcas WHERE id=?").get(item.marca_id) as unknown as Marca;
-    if (!marca || motivoBloqueioLink(item, marca)) continue;
+    if (!marca || motivoBloqueioLink(item, marca)) {
+      bloquear("link de afiliado");
+      continue;
+    }
     try {
       const id = produto(item.url_afiliado);
-      if (!id || produto(item.url_original) !== id) continue;
+      if (!id || produto(item.url_original) !== id || !id.startsWith(item.loja + ":")) {
+        bloquear("produto ou loja divergente");
+        continue;
+      }
       consultas++;
       const res = await fetchSeguro(item.url_original, { cache:"no-store", signal:AbortSignal.timeout(5000) });
-      if (!res.ok || produto(res.url) !== id || !confirma(await res.text(), item.preco, id)) continue;
-    } catch { continue; }
+      if (!res.ok || produto(res.url) !== id) {
+        bloquear(res.ok ? "redirecionamento" : "HTTP " + res.status);
+        await res.body?.cancel();
+        continue;
+      }
+      const motivo = bloqueioPagina(await res.text(), item.preco, id);
+      if (motivo) {
+        bloquear(motivo);
+        continue;
+      }
+    } catch {
+      bloquear("falha na consulta");
+      continue;
+    }
     const cfg = getConfigAutomacao();
     if (!cfg.ativo || !cfg.disparar_aprovadas) break;
     const atual = db.prepare("SELECT * FROM ofertas WHERE id=? AND criado_em>=? AND NOT EXISTS (SELECT 1 FROM ofertas WHERE status='enviada' AND (hash_dedup=? OR url_afiliado=?) AND enviada_em>=?)")
       .get(item.id,piso(),item.hash_dedup,item.url_afiliado,new Date(Date.now()-86400000).toISOString());
-    if (JSON.stringify(item) !== JSON.stringify(atual)) continue;
+    if (JSON.stringify(item) !== JSON.stringify(atual)) {
+      bloquear("antiga, alterada ou repetida");
+      continue;
+    }
     // Aprovação transitória. Somente o disparador registra o sucesso.
     const r = await dispararOferta(item.id);
-    return r.ok ? "1 enviada" : "envio bloqueado ou falhou";
+    if (r.status === "simulado") return "1 simulada, sem envio";
+    return r.ok && r.status === "enviado" ? "1 enviada" : "envio bloqueado ou falhou";
   }
-  return fila.length + " recentes sem cupom, " + consultas + " consultas, nenhuma liberada";
+  const motivos = [...bloqueios].map(([motivo, n]) => n + " " + motivo);
+  return [fila.length + " recentes sem cupom, " + consultas + " consultas, nenhuma liberada", ...motivos].join(" · ");
 }
 
 export interface ResultadoMonitor {
