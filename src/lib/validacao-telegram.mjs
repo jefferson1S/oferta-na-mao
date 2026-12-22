@@ -42,8 +42,16 @@ function precoIgual(valor, preco) {
 // podem mostrar outros preços. A confirmação deve vir do mesmo formulário.
 function validarAmazon(html, preco, asin) {
   const pagina = parser.parse(html);
-  const form = unico(pagina, "form#addToCart");
-  if (!form || !form.closest("#buybox")) return "sem formulário principal";
+  const caixa = unico(pagina, "#buybox");
+  if (!caixa) return "sem formulário principal";
+  // Em páginas com assinatura, a lista de desejos repete o id addToCart.
+  const compras = caixa.querySelectorAll("form#addToCart").filter(f =>
+    !f.closest("#addToWishlistAccordion") && f.querySelector("#add-to-cart-button")
+  );
+  if (compras.length !== 1) return "sem formulário principal";
+  const [form] = compras;
+  if (form.closest("#buyBoxAccordion") && !form.closest("#newAccordionRow_0"))
+    return "compra avulsa não confirmada";
   const campo = nome => unico(form, 'input[name="' + nome + '"]')?.getAttribute("value");
   if (campo("ASIN") !== asin) return "variante diferente";
   const prefixo = "items[0.base][customerVisiblePrice]";
@@ -53,9 +61,9 @@ function validarAmazon(html, preco, asin) {
   if (exibido !== "R$" + preco.toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2}))
     return "preço exibido divergente";
   const estoque = unico(form, "#availability span.a-color-success");
-  if (!ativo(estoque, form) || !/^em estoque[.!]?$/i.test(estoque.text.trim())) return "estoque não confirmado";
+  if (!ativo(estoque, caixa) || !/^em estoque[.!]?$/i.test(estoque.text.trim())) return "estoque não confirmado";
   const botao = unico(form, "input#add-to-cart-button");
-  if (!ativo(botao, form) || botao.getAttribute("name") !== "submit.add-to-cart" ||
+  if (!ativo(botao, caixa) || botao.getAttribute("name") !== "submit.add-to-cart" ||
       botao.getAttribute("type") !== "submit") return "compra indisponível";
   return "";
 }

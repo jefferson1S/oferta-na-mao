@@ -47,3 +47,15 @@ test("o formulário não sobrepõe conflito ou erro nos dados estruturados", () 
   assert.ok(bloqueioPagina(form + ld(oferta) + ld(oferta), 52.90, amazon));
   assert.ok(bloqueioPagina(form + '<script type="application/ld+json">{</script>', 52.90, amazon));
 });
+
+test("compra avulsa e lista de desejos com mesmo ID, sem usar o preço de assinatura", () => {
+  const avulsa = form.slice(form.indexOf("<form"), form.lastIndexOf("</div>"));
+  const lista = avulsa.replace('id="add-to-cart-button"', 'id="wish"');
+  const duplo = `<div id="buybox"><div id="buyBoxAccordion">
+    <div id="newAccordionRow_0">${avulsa}</div><div id="addToWishlistAccordion">${lista}</div>
+  </div></div>`;
+  assert.equal(bloqueioPagina(duplo, 52.9, amazon), "");
+  assert.match(bloqueioPagina(duplo, 23.8, amazon), /preço/);
+  assert.ok(bloqueioPagina(duplo.replace("newAccordionRow_0", "snsAccordionRow"), 52.9, amazon));
+  assert.ok(bloqueioPagina(duplo.replace(avulsa, avulsa + avulsa), 52.9, amazon));
+});
