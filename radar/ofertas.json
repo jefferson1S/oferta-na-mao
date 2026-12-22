@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T09:55:50-03:00",
+  "verificado_em": "2026-12-22T10:55:11-03:00",
   "ofertas": [
     {
-      "titulo": "Fritadeira Air Fry Oven Britânia BFR2100P 12L 1800W preta",
-      "url": "https://www.mercadolivre.com.br/fritadeira-air-fry-oven-bfr2100p-12-litros-1800w-britania-preto/p/MLB27957442",
-      "preco": "R$ 359,10 no Pix",
+      "titulo": "Mouse sem fio Logitech M170 preto",
+      "url": "https://www.mercadolivre.com.br/mouse-sem-fio-logitech-m170-24ghz-ambidestro-com-nano-receptor-usb-conexao-sem-fio-tecnologia-wireless-de-1000dpi/p/MLB15144095?picker=true&product_trigger_id=MLB21992510",
+      "preco": "R$ 50,60 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Aspirador de pó e água WAP GTW Inox 12 1400W 127V",
-      "url": "https://www.mercadolivre.com.br/aspirador-de-po-e-agua-wap-gtw-inox-12-1400w-127v-q11-aco-inoxidavelpretoamar/p/MLB6339958",
-      "preco": "R$ 329,00",
+      "titulo": "Mouse gamer Logitech G305 LIGHTSPEED branco",
+      "url": "https://www.mercadolivre.com.br/mouse-gamer-sem-fio-logitech-g305-lightspeed-com-6-botoes-programaveis-e-ate-12000-dpi-branco/p/MLB11259956?picker=true&product_trigger_id=MLB19524126",
+      "preco": "R$ 163,12 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Kit de ferramentas The Black Tools TBNT13 122 peças",
+      "url": "https://www.mercadolivre.com.br/kit-jogo-ferramentas-maleta-organizadora-122-pecas-completo/up/MLBU5383206063",
+      "preco": "R$ 109,98",
       "cupom": ""
     }
   ]
