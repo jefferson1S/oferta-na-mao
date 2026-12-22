@@ -1,23 +1,29 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T19:05:01-03:00",
+  "verificado_em": "2026-12-22T20:02:25-03:00",
   "ofertas": [
     {
-      "titulo": "Webcam Logitech C270 HD preta",
-      "url": "https://www.mercadolivre.com.br/webcam-hd-logitech-c270-com-microfone-embutido-preto/p/MLB18931576",
-      "preco": "R$ 132,00",
+      "titulo": "Mouse Logitech M185 sem fio preto",
+      "url": "https://www.mercadolivre.com.br/mouse-sem-fio-logitech-m185-optico-ambidestro-preto/p/MLB42041920?picker=true&product_trigger_id=MLB6072987",
+      "preco": "R$ 53,01 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Serra mármore Vonder SMV1300S 1300W",
-      "url": "https://produto.mercadolivre.com.br/MLB-2872858451-serra-marmore-profissional-vonder-smv1300s-1300w-tipmaquita-_JM",
-      "preco": "R$ 329,90",
+      "titulo": "Alicate amperímetro digital Minipa ET-3201A True RMS 1000A",
+      "url": "https://www.mercadolivre.com.br/alicate-amperimetro-digital-minipa-et-3201a-true-rms-1000a/p/MLB15584030",
+      "preco": "R$ 294,90",
       "cupom": ""
     },
     {
-      "titulo": "Batedeira planetária Philco PBP90A 900W 5L",
-      "url": "https://www.mercadolivre.com.br/batedeira-planetaria-philco-900w-5l-preta-12-velocidades-turbo-pbp90a/p/MLB49848921",
-      "preco": "R$ 278,91 no Pix",
+      "titulo": "Sanduicheira Mondial Master Grill S-20 Inox 750W",
+      "url": "https://www.mercadolivre.com.br/sanduicheira-e-grill-mondial-master-grill-s-20-inox-750w/p/MLB22607777",
+      "preco": "R$ 78,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Panela de pressão elétrica Midea PPM42 4L",
+      "url": "https://www.mercadolivre.com.br/panela-eletrica-mecanica-pressao-4l-preta-e-inox-midea/p/MLB45410688",
+      "preco": "R$ 264,71",
       "cupom": ""
     }
   ]
