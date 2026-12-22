@@ -1,11 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T15:59:22-03:00",
+  "verificado_em": "2026-12-22T16:57:20-03:00",
   "ofertas": [
     {
-      "titulo": "Sanduicheira e Grill Mondial Master Grill S-20 Inox 750W",
-      "url": "https://www.mercadolivre.com.br/sanduicheira-e-grill-mondial-master-grill-s-20-inox-750w/p/MLB22607777",
-      "preco": "R$ 78,90",
+      "titulo": "Pen Drive Kingston DataTraveler Exodia M 64GB USB 3.2",
+      "url": "https://www.mercadolivre.com.br/pen-drive-kingston-datatraveler-exodia-m-64gb-usb-32/p/MLB19805691",
+      "preco": "R$ 61,53",
+      "cupom": ""
+    },
+    {
+      "titulo": "Pen Drive Kingston Exodia 256GB USB 3.2 Gen 1 preto",
+      "url": "https://www.mercadolivre.com.br/pen-drive-256gb-usb-32-gen-1-kingston-exodia-cor-preto-liso/p/MLB19689062",
+      "preco": "R$ 196,00",
+      "cupom": ""
+    },
+    {
+      "titulo": "Vaporizador Black+Decker BDV3100 200ml preto 127/220V",
+      "url": "https://www.mercadolivre.com.br/blackdecker-vaporizador-a-vapor-bdv3100-200ml-preto-127220v/p/MLB72969426",
+      "preco": "R$ 195,69 no Pix",
       "cupom": ""
     }
   ]
