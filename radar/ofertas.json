@@ -1,5 +1,30 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T01:04:50-00:00",
-  "ofertas": []
+  "verificado_em": "2026-12-21T22:57:08-03:00",
+  "ofertas": [
+    {
+      "titulo": "Mouse sem fio Logitech M170 azul/cinza",
+      "url": "https://www.mercadolivre.com.br/mouse-sem-fio-logitech-m170-cor-azul-cinza/p/MLB21992510",
+      "preco": "R$ 50,19 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Liquidificador Philips Walita RI2244 Série 5000 inox 1400W 2L",
+      "url": "https://www.mercadolivre.com.br/liquidificador-ri2244-serie-5000-com-jarra-inquebravel-inox-1400w-capacidade-util-2l-philips-walita/p/MLB18158890",
+      "preco": "R$ 275,40 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Aspirador de pó e água WAP GTW Inox 12 1400W 127V",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-e-agua-wap-gtw-inox-12-1400w-127v-q11-aco-inoxidavelpretoamar/p/MLB6339958",
+      "preco": "R$ 329,00",
+      "cupom": ""
+    },
+    {
+      "titulo": "Air Fryer Philips Walita Série 2000 XL NA239/00 preta 6,2L",
+      "url": "https://www.mercadolivre.com.br/fritadeira-airfryer-digital-serie-2000-xl-na23900-preto/p/MLB68717302",
+      "preco": "R$ 360,05 no Pix",
+      "cupom": ""
+    }
+  ]
 }
