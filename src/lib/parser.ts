@@ -199,7 +199,7 @@ export function formatarMensagemOferta(
     imagem_url: string;
   },
   template: string,
-  extras?: { marca?: string; vitrine?: string }
+  extras?: { marca?: string; vitrine?: string; semParcelas?: boolean }
 ): string {
   const nomeLoja =
     NOMES_LOJAS[(oferta.loja as LojaDetectada) || "outra"] || oferta.loja;
@@ -210,7 +210,7 @@ export function formatarMensagemOferta(
   const economiaVal = temAntigo && oferta.preco_antigo ? oferta.preco_antigo - oferta.preco : 0;
   const economiaFmt = economiaVal > 0 ? formatarMoeda(economiaVal) : "";
   const parcelasFmt =
-    oferta.preco >= 100 ? `10x de ${formatarMoeda(oferta.preco / 10)} sem juros` : "";
+    !extras?.semParcelas && oferta.preco >= 100 ? `10x de ${formatarMoeda(oferta.preco / 10)} sem juros` : "";
 
   let blocoPreco = "";
   if (temAntigo && oferta.preco_antigo) {

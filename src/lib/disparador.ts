@@ -128,6 +128,10 @@ async function enviarParaConexao(
       // Legenda de foto no Telegram vai ate 1024 caracteres: passou disso, manda so o texto.
       const comFoto = Boolean(imagemUrl) && mensagem.length <= 1024;
       const enviarTelegram = async (markdown: boolean) => {
+        const prazo = process.env.PEGA_TELEGRAM_ATE;
+        if (process.env.PEGA_SO_TELEGRAM === "1" && prazo !== undefined && !(Date.now() < Date.parse(prazo))) {
+          return { ok: false, detalhe: "Prazo do piloto encerrado ou inválido." };
+        }
         const endpoint = `https://api.telegram.org/bot${conexao.token}/${comFoto ? "sendPhoto" : "sendMessage"}`;
         const body: Record<string, unknown> = comFoto
           ? { chat_id: conexao.destino, photo: imagemUrl, caption: mensagem }
@@ -270,7 +274,12 @@ export async function dispararOferta(
   }
 
   const cfg = getConfigOperacao();
-  const texto = formatarMensagemOferta(oferta, marca.template_mensagem);
+  // O piloto verifica o preço à vista. Nenhuma condição de parcelamento ou
+  // referência de desconto é inferida a partir do preço recebido da fonte.
+  const piloto = process.env.PEGA_SO_TELEGRAM === "1" && process.env.PEGA_VALIDAR_TELEGRAM === "1";
+  const texto = piloto
+    ? formatarMensagemOferta({ ...oferta, preco_antigo: null, desconto_pct: null }, marca.template_mensagem, { semParcelas: true })
+    : formatarMensagemOferta(oferta, marca.template_mensagem);
   const mensagem = process.env.PEGA_SO_TELEGRAM === "1"
     ? texto + "\n\nPublicidade / link de afiliado: podemos receber comissão. Preço e disponibilidade sujeitos a alteração."
     : texto;
