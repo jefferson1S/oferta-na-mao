@@ -1,23 +1,41 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T16:57:20-03:00",
+  "verificado_em": "2026-12-22T17:55:06-03:00",
   "ofertas": [
     {
-      "titulo": "Pen Drive Kingston DataTraveler Exodia M 64GB USB 3.2",
-      "url": "https://www.mercadolivre.com.br/pen-drive-kingston-datatraveler-exodia-m-64gb-usb-32/p/MLB19805691",
-      "preco": "R$ 61,53",
+      "titulo": "Kit ferramentas Emtop alicates chaves estilete trena",
+      "url": "https://www.mercadolivre.com.br/kit-6-ferramentas-emtop-alicates-chaves-estilete-trena/up/MLBU2901486200",
+      "preco": "R$ 176,33",
       "cupom": ""
     },
     {
-      "titulo": "Pen Drive Kingston Exodia 256GB USB 3.2 Gen 1 preto",
-      "url": "https://www.mercadolivre.com.br/pen-drive-256gb-usb-32-gen-1-kingston-exodia-cor-preto-liso/p/MLB19689062",
-      "preco": "R$ 196,00",
+      "titulo": "Kit ferramentas The Black Tools TBNT13 122 peças",
+      "url": "https://www.mercadolivre.com.br/kit-jogo-ferramentas-maleta-organizadora-122-pecas-completo/up/MLBU5383206063",
+      "preco": "R$ 109,98",
       "cupom": ""
     },
     {
-      "titulo": "Vaporizador Black+Decker BDV3100 200ml preto 127/220V",
-      "url": "https://www.mercadolivre.com.br/blackdecker-vaporizador-a-vapor-bdv3100-200ml-preto-127220v/p/MLB72969426",
-      "preco": "R$ 195,69 no Pix",
+      "titulo": "Aspirador WAP GTW 10 1400W",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-e-agua-wap-gtw-10-1400w-de-potencia-com-bocal-de-sopro/p/MLB8923631",
+      "preco": "R$ 265,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Robô aspirador Philco PAS23",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-robo-philco-3-em-1-pas23-com-mop-preto/p/MLB45423603",
+      "preco": "R$ 377,31",
+      "cupom": ""
+    },
+    {
+      "titulo": "Roteador TP-Link Archer C6 AC1200",
+      "url": "https://www.mercadolivre.com.br/roteador-wi-fi-tp-link-archer-c6-ac1200-dual-band-gigabit/p/MLB40282976",
+      "preco": "R$ 282,99",
+      "cupom": ""
+    },
+    {
+      "titulo": "Jogo chaves combinadas The Black Tools TKCH12 12 peças",
+      "url": "https://www.mercadolivre.com.br/jogo-de-chave-boca-e-estrela-combinada-12-pcs-aco-6-22-mm-cromada-profissional-tkch12-the-black-tools/p/MLB65763694",
+      "preco": "R$ 62,90",
       "cupom": ""
     }
   ]
