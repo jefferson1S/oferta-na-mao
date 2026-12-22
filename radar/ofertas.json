@@ -1,23 +1,29 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T08:03:50-03:00",
+  "verificado_em": "2026-12-22T09:04:15-03:00",
   "ofertas": [
     {
-      "titulo": "Multímetro digital portátil Exbom MD-180L",
-      "url": "https://www.mercadolivre.com.br/multimetro-digital-portatil-md-180l-exbom/up/MLBU4092522745",
-      "preco": "R$ 35,85",
+      "titulo": "Sanduicheira e Grill Mondial Master Grill S-20 Inox 750W",
+      "url": "https://www.mercadolivre.com.br/sanduicheira-e-grill-mondial-master-grill-s-20-inox-750w/p/MLB22607777",
+      "preco": "R$ 78,90",
       "cupom": ""
     },
     {
-      "titulo": "Alicate amperímetro digital Minipa ET-3200",
-      "url": "https://www.mercadolivre.com.br/alicate-amperimetro-digital-minipa-et-3200-corrente-ac-1000-a-tensao-acdc-peak-hold/p/MLB62629982",
-      "preco": "R$ 145,99",
+      "titulo": "Sanduicheira Inox Multiuso Oster OSAN500",
+      "url": "https://www.mercadolivre.com.br/sanduicheira-inox-multiuso-oster-pretoinox/p/MLB57800344",
+      "preco": "R$ 123,40 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Anker Prime Power Bank 27650mAh preto",
-      "url": "https://www.mercadolivre.com.br/anker-prime-power-bank-27650mah-carregador-portatil-carga-turbo-rapida-cor-preto-2x-usb-c-140w-usb-a-tela-digital-compativel-com-macbook-pro-iphone-samsung-starlink-mini-e-mais/p/MLB37151304",
-      "preco": "R$ 1.234,05 no Pix",
+      "titulo": "Blender Power Inox Oster com 2 jarras To Go",
+      "url": "https://www.mercadolivre.com.br/blender-power-inox-oster-com-2-jarras-to-go-cor-prateado/p/MLB45544685",
+      "preco": "R$ 161,40 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Impressora multifuncional Epson EcoTank L3250 127/220V Wi-Fi",
+      "url": "https://www.mercadolivre.com.br/impressora-multifuncional-epson-ecotank-l3250-127220v-wifi/up/MLBU1356868481",
+      "preco": "R$ 1.062,29 no Pix",
       "cupom": ""
     }
   ]
