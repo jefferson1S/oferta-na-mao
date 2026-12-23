@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-23T08:00:13-03:00",
+  "verificado_em": "2026-12-23T08:59:11-03:00",
   "ofertas": [
     {
-      "titulo": "Liquidificador Mondial Turbo L-1200 BI 1200W 3L",
-      "url": "https://www.mercadolivre.com.br/liquidificador-turbo-mondial-1200w-l-1200-bi/p/MLB14561589",
-      "preco": "R$ 169,99",
+      "titulo": "Mouse Logitech G305 Lightspeed preto",
+      "url": "https://www.mercadolivre.com.br/mouse-gamer-sem-fio-logitech-g-series-lightspeed-g305-preto/p/MLB23144158?picker=true&product_trigger_id=MLB23144158",
+      "preco": "R$ 167,37 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Ferro de passar Philips Walita Série 3000 DST3010/32 branco e rosa",
-      "url": "https://www.mercadolivre.com.br/ferro-de-passar-a-vapor-philips-walita-serie-3000-dst301032-cor-branco-e-rosa-com-base-antiaderente-dst3010-brancorosa/p/MLB28990547",
-      "preco": "R$ 279,22 no Pix",
+      "titulo": "Aspirador WAP High Speed Plus 1350W 3 em 1",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-vertical-e-portatil-wap-high-speed-plus-1350w-3-em-1/p/MLB22511808",
+      "preco": "R$ 139,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Air Fryer Midea Widemax 5,5L 1900W",
+      "url": "https://www.mercadolivre.com.br/fritadeira-air-fryer-55l-widemax-com-interior-de-aluminio-1900w-midea/p/MLB50256671",
+      "preco": "R$ 294,99",
       "cupom": ""
     }
   ]
