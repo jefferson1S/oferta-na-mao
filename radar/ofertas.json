@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-23T11:03:30-03:00",
+  "verificado_em": "2026-12-23T11:56:55-03:00",
   "ofertas": [
     {
-      "titulo": "Webcam Logitech C270 HD preta",
-      "url": "https://www.mercadolivre.com.br/webcam-hd-logitech-c270-com-microfone-embutido-preto/p/MLB18931576",
-      "preco": "R$ 155,00",
+      "titulo": "Alicate universal Tramontina 8 polegadas isolado 1000V",
+      "url": "https://www.mercadolivre.com.br/alicate-universal-8-polegadas-isolado-1000-volts-tramontina/up/MLBU4406256958",
+      "preco": "R$ 43,90",
       "cupom": ""
     },
     {
-      "titulo": "Mouse Bluetooth Logitech M196 grafite",
-      "url": "https://www.mercadolivre.com.br/mouse-bluetooth-logitech-m196-em-cor-grafite/p/MLB45508836",
-      "preco": "R$ 48,16 no Pix",
+      "titulo": "Furadeira de impacto Bosch GSB 450 RE 450W",
+      "url": "https://www.mercadolivre.com.br/furadeira-de-impacto-gsb-450-re-450w-38pol-bosch/p/MLB15502196?picker=true&product_trigger_id=MLB15502196",
+      "preco": "R$ 238,39 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Samsung Galaxy A36 5G 128GB 6GB RAM preto",
+      "url": "https://www.mercadolivre.com.br/smartphone-samsung-galaxy-a36-5g-128gb-6gb-ram-camera-tripla-de-ate-50mp-selfie-de-12mp-ip67-super-amoled-67-nfc-recursos-ai-android-e-seguranca-snapdragon-preto/p/MLB65952157",
+      "preco": "R$ 1.399,90 no Pix",
       "cupom": ""
     }
   ]
