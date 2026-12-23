@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-22T20:56:30-03:00",
+  "verificado_em": "2026-12-22T22:02:03-03:00",
   "ofertas": [
     {
-      "titulo": "Filtro de linha iClamper Energia 5 tomadas preto",
-      "url": "https://www.mercadolivre.com.br/filtro-de-linha-com-protetor-de-surto-dps-iclamper-energia-5-tomadas-3-pinos-10-amperes-com-tecnologia-lcf-anti-raio-clamper-cor-preto/p/MLB22881382",
-      "preco": "R$ 72,67",
+      "titulo": "Parafusadeira de impacto The Black Tools 21V kit 136 peças",
+      "url": "https://www.mercadolivre.com.br/parafusadeira-furadeira-impacto-sem-fio-2-baterias-recarregavel-21v-bivolt-kit-acessorios-136-pecas-the-black-tools/p/MLB70032048",
+      "preco": "R$ 268,00",
       "cupom": ""
     },
     {
-      "titulo": "Air Fryer Philco PAF95A 9,5L 1800W",
-      "url": "https://www.mercadolivre.com.br/air-fryer-philco-95l-visor-glass-redstone-1800w-paf95a/p/MLB64640503",
-      "preco": "R$ 349,00",
+      "titulo": "Pistola de pintura The Black Tools TPP150 600W",
+      "url": "https://www.mercadolivre.com.br/pistola-de-pintura-e-pulverizadora-eletrica-portatil-hvlp-1250l-c5-bicos-e-acessorios-600w-tpp150-the-black-tools/p/MLB55898949",
+      "preco": "R$ 189,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Ventilador de coluna Arno Essential VE2C 40 cm 140W",
+      "url": "https://www.mercadolivre.com.br/ventilador-de-coluna-arno-essential-40cm-6-pas-140w-ve2c/p/MLB59033248",
+      "preco": "R$ 339,00",
       "cupom": ""
     }
   ]
