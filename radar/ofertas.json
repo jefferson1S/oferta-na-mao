@@ -1,11 +1,35 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-23T14:04:53-03:00",
+  "verificado_em": "2026-12-23T14:57:54-03:00",
   "ofertas": [
     {
-      "titulo": "Chaleira elétrica Pratic Mondial CE-06 1200W 2L inox/preto",
-      "url": "https://www.mercadolivre.com.br/chaleira-eletrica-pratic-mondial-1200w-ce-06/p/MLB15269564",
-      "preco": "R$ 78,56",
+      "titulo": "Refil Electrolux PE12-PC02 para purificador, 1 unidade",
+      "url": "https://www.mercadolivre.com.br/filtro-de-agua-para-purificadores-electrolux-pe12-pc02-compativel-com-modelos-pc02b-pc02x-pe12a-pe12b-pe12g-pe12p-e-pe12v/p/MLB60239158",
+      "preco": "R$ 58,41",
+      "cupom": ""
+    },
+    {
+      "titulo": "Ventilador WAP Flow Turbo WV01PR 50 cm 180W",
+      "url": "https://www.mercadolivre.com.br/ventilador-de-mesa-e-parede-silencioso-180w-wap-flow-turbo-wv01pr-50cm-8-pas/p/MLB75000133",
+      "preco": "R$ 181,25",
+      "cupom": ""
+    },
+    {
+      "titulo": "Câmera Intelbras iM4 C Wi-Fi Full HD 360 graus",
+      "url": "https://www.mercadolivre.com.br/camera-intelbras-im4-c-wi-fi-full-hd-360/p/MLB22569962",
+      "preco": "R$ 220,91 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Micro-ondas Consul CMS46AR 32L cinza espelhado",
+      "url": "https://www.mercadolivre.com.br/micro-ondas-consul-32l-cinza-espelhado-900w-menu-facil-cms46ar/p/MLB19310683",
+      "preco": "R$ 569,05 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Samsung Galaxy A17 128GB 4GB RAM preto",
+      "url": "https://www.mercadolivre.com.br/celular-samsung-galaxy-a17-128gb-4gb-ram-preto/p/MLB65114795",
+      "preco": "R$ 920,55 no Pix",
       "cupom": ""
     }
   ]
