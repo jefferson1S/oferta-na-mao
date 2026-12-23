@@ -1,17 +1,35 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-23T16:57:32-03:00",
+  "verificado_em": "2026-12-23T17:55:13-03:00",
   "ofertas": [
     {
-      "titulo": "Parafusadeira e furadeira Bosch GSR 120-LI 3/8",
-      "url": "https://www.mercadolivre.com.br/parafusadeira-e-furadeira-38-a-bateria-bosch-gsr-120-li/p/MLB44894619",
-      "preco": "R$ 374,90",
+      "titulo": "Robô aspirador Positivo PRA90 3 em 1 preto",
+      "url": "https://www.mercadolivre.com.br/robo-aspirador-positivo-pra90-3-em-1-varre-aspira-passa-pano-wi-fi-alexa-google-600pa-bateria-2600mah-ate-70-min-sensores-antiqueda-e-anticolisao-volta-base-ideal-para-pets-bivolt-preto/p/MLB54067306",
+      "preco": "R$ 272,80 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Carregador Samsung EP-TA800 25W preto",
-      "url": "https://www.mercadolivre.com.br/carregador-samsung-25w-a30-a50-a70-a71-a80-a31-s20-cor-preto/p/MLB51927623",
-      "preco": "R$ 100,78",
+      "titulo": "Aspirador WAP High Speed Plus 1350W 3 em 1",
+      "url": "https://www.mercadolivre.com.br/aspirador-de-po-vertical-e-portatil-wap-high-speed-plus-1350w-3-em-1/p/MLB22511808",
+      "preco": "R$ 139,90",
+      "cupom": ""
+    },
+    {
+      "titulo": "Repetidor TP-Link TL-WA850RE N300 V7",
+      "url": "https://www.mercadolivre.com.br/repetidor-de-sinal-wi-fi-tp-link-tl-wa850re-extensor-de-alcance-n300-v7/p/MLB18382231",
+      "preco": "R$ 118,99",
+      "cupom": ""
+    },
+    {
+      "titulo": "Roteador TP-Link Archer C6 V4",
+      "url": "https://www.mercadolivre.com.br/roteador-wi-fi-tp-link-archer-c6-ac1200-dual-band-gigabit/p/MLB40282976",
+      "preco": "R$ 209,45",
+      "cupom": ""
+    },
+    {
+      "titulo": "Serra mármore Bosch GDC 150 Titan 1500W 220V",
+      "url": "https://www.mercadolivre.com.br/serra-marmore-bosch-1500w-gdc-150-titan-220v-06015486e0/p/MLB19583515",
+      "preco": "R$ 391,13 no Pix",
       "cupom": ""
     }
   ]
