@@ -1,17 +1,23 @@
 {
   "schema": 1,
-  "verificado_em": "2026-12-23T22:03:23-03:00",
+  "verificado_em": "2026-12-23T23:02:43-03:00",
   "ofertas": [
     {
-      "titulo": "Robô aspirador WAP W96 30W Super Slim preto",
-      "url": "https://www.mercadolivre.com.br/robo-aspirador-wap-w96-30w-super-slim-varre-e-aspira-cor-preto/p/MLB39063027",
-      "preco": "R$ 297,00",
+      "titulo": "Air Fryer Britânia Redstone BAF65A 6,5L 1700W",
+      "url": "https://www.mercadolivre.com.br/air-fryer-britania-65l-1700w-8-funcoes-painel-digital-redstone-baf65a/p/MLB68834252",
+      "preco": "R$ 287,10 no Pix",
       "cupom": ""
     },
     {
-      "titulo": "Câmera TP-Link Tapo C500 Wi-Fi 1080p 360 graus IP65",
-      "url": "https://www.mercadolivre.com.br/tp-link-tapo-c500-camera-de-seguranca-wifi-1080p-360-colorida-ip65/p/MLB23037572",
-      "preco": "R$ 215,92 no Pix",
+      "titulo": "Mouse Bluetooth Logitech M196 grafite",
+      "url": "https://www.mercadolivre.com.br/mouse-bluetooth-logitech-m196-em-cor-grafite/p/MLB45508836",
+      "preco": "R$ 48,16 no Pix",
+      "cupom": ""
+    },
+    {
+      "titulo": "Lixadeira orbital WAP ELO 250 FW008918 127V",
+      "url": "https://www.mercadolivre.com.br/lixadeira-orbital-elo-250-fw008918-cinza-amarelo-e-preto-wap-127v/p/MLB20693691",
+      "preco": "R$ 188,10 no Pix",
       "cupom": ""
     }
   ]
