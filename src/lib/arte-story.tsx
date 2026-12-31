@@ -115,7 +115,7 @@ function fontesPlex() {
 }
 
 /** Foto do produto como PNG em data URI (o satori nao le WebP/AVIF). Vazio se nao der para baixar. */
-async function fotoDoProduto(url: string): Promise<string> {
+export async function fotoDoProduto(url: string): Promise<string> {
   if (!/^https:\/\//i.test(url || "")) return "";
   try {
     const res = await fetchSeguro(url, { signal: AbortSignal.timeout(12_000), headers: { Accept: "image/*" } });

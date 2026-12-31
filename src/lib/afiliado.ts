@@ -11,14 +11,7 @@ export type LojaDetectada =
   | "awin"
   | "outra";
 
-export const NOMES_LOJAS: Record<LojaDetectada, string> = {
-  amazon: "Amazon",
-  mercadolivre: "Mercado Livre",
-  shopee: "Shopee",
-  aliexpress: "AliExpress",
-  awin: "Awin",
-  outra: "Loja",
-};
+export { NOMES_LOJAS, formatarMoeda } from "./mensagem-oferta";
 
 /** Lojas com link oficial de afiliado. So esses links vao para os grupos. */
 export const LOJAS_OFICIAIS = ["amazon", "mercadolivre", "shopee", "aliexpress"] as const;
@@ -587,11 +580,4 @@ export function linkComTagDoUsuario(
     );
   }
   return false;
-}
-
-/** Criar o formatador e a parte lenta: um so serve para todos os precos. */
-const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-
-export function formatarMoeda(valor: number): string {
-  return REAIS.format(valor);
 }

@@ -31,10 +31,18 @@ const tokenDoBot = (id: string) => (prepararTelegram().prepare("SELECT token FRO
 async function chamar<T>(token: string, metodo: string, corpo: Record<string, unknown> = {}): Promise<T> {
   let r: Response;
   try {
+    let anexo: FormData | undefined;
+    if (corpo.photo instanceof Blob) {
+      anexo = new FormData();
+      for (const [campo, valor] of Object.entries(corpo)) {
+        if (valor instanceof Blob) anexo.append(campo, valor, "oferta.jpg");
+        else anexo.append(campo, String(valor));
+      }
+    }
     r = await fetch(`${API}/bot${token}/${metodo}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(corpo),
+      headers: anexo ? undefined : { "Content-Type": "application/json" },
+      body: anexo ?? JSON.stringify(corpo),
       signal: AbortSignal.timeout(30_000),
     });
   } catch (e) {
@@ -111,7 +119,7 @@ export async function procurarCanais(botId: string): Promise<CanalTelegram[]> {
   return achados.filter((c) => c !== null);
 }
 
-export async function postarNoTelegram(botId: string, chat: string, texto: string, foto: string): Promise<{ ok: boolean; detalhe: string; msg_id: string }> {
+export async function postarNoTelegram(botId: string, chat: string, texto: string, foto: string | Blob): Promise<{ ok: boolean; detalhe: string; msg_id: string }> {
   const token = tokenDoBot(botId);
   if (!token) return { ok: false, detalhe: "O bot deste canal foi desligado.", msg_id: "" };
   const html = paraTelegram(texto);

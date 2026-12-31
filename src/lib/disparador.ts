@@ -1,3 +1,6 @@
+import sharp from "sharp";
+import { fotoDoProduto } from "./arte-story";
+import { legendaOferta, svgOferta, usarCardOferta } from "./card-oferta";
 import { canalDoDestino, ENVIOS_DO_CANAL, PREFIXO_BUFFER, PREFIXO_CONEXAO, PREFIXO_TELEGRAM } from "./canais";
 import {
   getConfigOperacao,
@@ -127,7 +130,8 @@ export function travaDoDestino(destino: string): string | null {
 async function enviarParaConexao(
   conexao: Conexao,
   mensagem: string,
-  imagemUrl: string
+  imagemUrl: string,
+  card?: Buffer | null
 ): Promise<{ ok: boolean; detalhe: string; msg_id?: string; instancia?: string }> {
   try {
     if (conexao.tipo === "whatsapp_evolution") {
@@ -183,7 +187,7 @@ async function enviarParaConexao(
           ...cabecalhosWhatsapp(conexao.token),
         },
         signal: AbortSignal.timeout(100_000),
-        body: JSON.stringify({ destino: conexao.destino, texto: mensagem, imagem_url: imagemUrl }),
+        body: JSON.stringify({ destino: conexao.destino, texto: mensagem, ...(card ? { imagem_base64: card.toString("base64") } : { imagem_url: imagemUrl }) }),
       });
       if (!res.ok) {
         return { ok: false, detalhe: `Servico Baileys retornou HTTP ${res.status}.` };
@@ -252,14 +256,26 @@ interface Saida {
   nada?: boolean;
 }
 
-async function mandarNoWhatsapp(destino: string, texto: string, foto: string, instancia: string): Promise<Saida> {
+async function renderizarOferta(oferta: Oferta, marca: string): Promise<Buffer | null> {
+  try {
+    const foto = await fotoDoProduto(oferta.imagem_url);
+    if (!foto) return null;
+    const svg = svgOferta(oferta, marca, foto.split(",")[1]);
+    return await sharp(Buffer.from(svg)).jpeg({ quality: 92 }).toBuffer();
+  } catch {
+    // A falha da arte nunca deve impedir o envio da foto original.
+    return null;
+  }
+}
+
+async function mandarNoWhatsapp(destino: string, texto: string, foto: string, instancia: string, card?: Buffer | null): Promise<Saida> {
   try {
     const res = await fetch(`${WA_URL}/enviar`, {
       method: "POST",
       // O servico espera ate 25s uma reconexao e 60s o envio: passou disso, algo travou
       signal: AbortSignal.timeout(100_000),
       headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
-      body: JSON.stringify({ destino, texto, ...(instancia ? { instancia } : {}), ...(foto ? { imagem_url: foto } : {}) }),
+      body: JSON.stringify({ destino, texto, ...(instancia ? { instancia } : {}), ...(card ? { imagem_base64: card.toString("base64") } : foto ? { imagem_url: foto } : {}) }),
     });
     const d = (await res.json().catch(() => ({}))) as { ok?: boolean; erro?: string; id?: string; instancia?: string };
     const ok = Boolean(res.ok && d.ok);
@@ -290,6 +306,7 @@ export async function dispararOfertaEmGrupos(
 
   const resultados: ResultadoDisparo["resultados"] = [];
   const modoTeste = emModoTeste();
+  let arte: Buffer | null | undefined;
   let travados = 0;
   let fora = 0;
   for (const destino of destinos) {
@@ -312,16 +329,24 @@ export async function dispararOfertaEmGrupos(
     const info = db.prepare("SELECT nome, instancia FROM grupos_auto WHERE jid = ?").get(destino) as { nome: string; instancia: string } | undefined;
     const url = await linkDoDestino(oferta, destino, info?.nome || "", canal === "redes" ? info?.instancia || "" : canal);
     const daqui = url === oferta.url_afiliado ? oferta : { ...oferta, url_afiliado: url };
-    const texto = custom ? custom.split(oferta.url_afiliado).join(url) : formatarMensagemOferta(daqui, (canal === "telegram" && lerRegrasTelegram().texto) || modelo);
+    const modeloCanal = (canal === "telegram" && lerRegrasTelegram().texto) || modelo;
+    const aceitaCard = canal === "telegram" || (canal === "whatsapp" &&
+      (!destino.startsWith(PREFIXO_CONEXAO) || conexao?.tipo === "whatsapp_baileys"));
+    const comCard = aceitaCard && usarCardOferta(daqui);
+    if (comCard && !modoTeste && arte === undefined) arte = await renderizarOferta(oferta, marca?.nome || "");
+    const card = comCard ? arte : null;
+    const texto = custom ? custom.split(oferta.url_afiliado).join(url)
+      : comCard && (modoTeste || card) ? legendaOferta(daqui, modeloCanal)
+      : formatarMensagemOferta(daqui, modeloCanal);
 
     let r: Saida;
     if (modoTeste) r = { ok: true, detalhe: MSG_MODO_TESTE };
     else {
       enviosGrupoRecentes.set(chave, Date.now());
       if (canal === "redes") r = await publicarOfertaNoBuffer(destino.slice(PREFIXO_BUFFER.length), info?.instancia || "", daqui, texto);
-      else if (canal === "telegram") r = await postarNoTelegram(info?.instancia || "", destino.slice(PREFIXO_TELEGRAM.length), texto, oferta.imagem_url);
-      else if (destino.startsWith(PREFIXO_CONEXAO)) r = conexao ? await enviarParaConexao(conexao, texto, oferta.imagem_url) : { ok: false, detalhe: "Essa conexão não existe mais.", nada: true };
-      else r = await mandarNoWhatsapp(destino, texto, oferta.imagem_url, opcoes.instancia || "");
+      else if (canal === "telegram") r = await postarNoTelegram(info?.instancia || "", destino.slice(PREFIXO_TELEGRAM.length), texto, card ? new Blob([new Uint8Array(card)], { type: "image/jpeg" }) : oferta.imagem_url);
+      else if (destino.startsWith(PREFIXO_CONEXAO)) r = conexao ? await enviarParaConexao(conexao, texto, oferta.imagem_url, card) : { ok: false, detalhe: "Essa conexão não existe mais.", nada: true };
+      else r = await mandarNoWhatsapp(destino, texto, oferta.imagem_url, opcoes.instancia || "", card);
       if (!r.ok) enviosGrupoRecentes.delete(chave);
     }
     resultados.push({ destino, ok: r.ok, erro: r.ok ? undefined : r.detalhe });

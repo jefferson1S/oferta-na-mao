@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { Chave } from "@/components/ui/chave";
+import { formatarMensagemOferta } from "@/lib/mensagem-oferta";
+import { legendaOferta, svgOferta } from "@/lib/card-oferta";
 
 interface Props {
   marcaNome: string;
@@ -46,35 +48,6 @@ const PRESETS: Array<{ nome: string; texto: string }> = [
   },
 ];
 
-function renderPreview(template: string, comCupom: boolean, marcaNome: string): string {
-  const mapa: Record<string, string> = {
-    "{{titulo}}": "Fone JBL Tune 520BT Bluetooth 57h",
-    "{{loja}}": "Amazon",
-    "{{bloco_preco}}": "De ~R$ 299,00~ por *R$ 179,90* (-40%)",
-    "{{preco}}": "R$ 179,90",
-    "{{preco_antigo}}": "R$ 299,00",
-    "{{desconto}}": "40%",
-    "{{economia}}": "R$ 119,10",
-    "{{parcelas}}": "10x de R$ 17,99 sem juros",
-    "{{bloco_cupom}}": comCupom ? "🏷️ Cupom: `JBL15`" : "",
-    "{{cupom}}": comCupom ? "JBL15" : "",
-    "{{link}}": "https://www.amazon.com.br/dp/B0C1.../?tag=seucanal-20",
-    "{{marca}}": marcaNome || "Pega Oferta",
-    "{{vitrine}}": "http://localhost:3000/vitrine",
-  };
-
-  const linhas = template.split(/\r?\n/);
-  const saida: string[] = [];
-  for (const linha of linhas) {
-    const vars = linha.match(/\{\{[a-z_]+\}\}/g) || [];
-    let s = linha;
-    for (const [k, v] of Object.entries(mapa)) s = s.replaceAll(k, v);
-    if (vars.length > 0 && !vars.some((v) => Boolean(mapa[v]))) continue;
-    saida.push(s.replace(/[ \t]+$/g, ""));
-  }
-  return saida.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-}
-
 function formatarLinhaWhatsApp(linha: string) {
   const partes = linha.split(/(\*[^*]+\*|~[^~]+~|`[^`]+`|_[^_]+_)/g);
   return partes.map((p, idx) => {
@@ -109,7 +82,7 @@ export function EditorMensagemOferta({
   salvar,
 }: Props) {
   const [template, setTemplate] = useState(templateInicial || PRESETS[0].texto);
-  const [comCupom, setComCupom] = useState(true);
+  const [comCupom, setComCupom] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -138,7 +111,17 @@ export function EditorMensagemOferta({
     }
   }
 
-  const previewTexto = renderPreview(template, comCupom, marcaNome);
+  const exemplo = {
+    titulo: "Fone JBL Tune 520BT Bluetooth 57h",
+    loja: "amazon",
+    preco: 179.90,
+    preco_antigo: 299,
+    desconto_pct: 40,
+    cupom: comCupom ? "JBL15" : "",
+    url_afiliado: "https://amzn.to/pega-oferta",
+    imagem_url: "",
+  };
+  const previewTexto = comCupom ? formatarMensagemOferta(exemplo, template) : legendaOferta(exemplo, template);
 
   return (
     <div className="editor">
@@ -163,7 +146,11 @@ export function EditorMensagemOferta({
       <div>
         <div className={`editor-zap ${telegram ? "is-telegram" : ""}`}>
           <div>
-            <span>Foto do produto</span>
+            {comCupom ? <span>Foto do produto</span> : (
+              <img alt="Exemplo de oferta com fone ilustrativo" width={1080} height={1350}
+                style={{ width: "100%", height: "auto", marginBottom: 8, borderRadius: 8 }}
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOferta(exemplo, marcaNome))}`} />
+            )}
             {previewTexto.split("\n").map((l, i) => (
               <p key={i} className={l === "" ? "h-2.5" : undefined}>
                 {formatarLinhaWhatsApp(l)}
